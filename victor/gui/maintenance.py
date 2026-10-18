@@ -148,7 +148,9 @@ class MaintenancePanel(QWidget):
         self.probe_buffer = ''
         self.probe_rows = {name: '⚠️ ' + name + ': comprobando…' for name in ('IA', 'Whisper', 'Spotify', 'Google', 'Telegram')}
         self.readiness.setText('\n'.join(self.probe_rows.values()))
-        self.probe.start(sys.executable, ['-m', 'victor.diagnostics', str(self.app.config.root)])
+        args=['-m','victor.diagnostics',str(self.app.config.root)]
+        if self.app.config.profile_scoped:args+=['--data-dir',str(self.app.config.data_dir)]
+        self.probe.start(sys.executable,args)
         self.probe_deadline.start(90000)
 
     def read_probe(self):

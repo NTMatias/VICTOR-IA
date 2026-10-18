@@ -140,8 +140,9 @@ class ServiceViews(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             app=GUIManager(ConfigManager(Path(folder)))
             try:
-                app.show();pump();self.assertTrue(app.nav_buttons['windows'].isVisible())
-                self.assertEqual(app.nav_labels['windows'],'Herramientas')
+                app.show();pump();self.assertNotIn('windows',app.nav_buttons)
+                self.assertIn('windows',app.page_widgets)
+                self.assertEqual(app.nav_labels['connections'],'Conexiones')
                 s=app.sections
                 s.tool_result('google_unread',{'ok':True,'result':{'correos_no_leidos':[{'asunto':'Prueba de correo','remitente':'Persona <test@example.com>','resumen':'Contenido de prueba','fecha':'Sat, 17 Oct 2026 11:45:00 -0500','thread_id':'t1'}]}})
                 self.assertEqual(s.google_tabs.currentIndex(),1);self.assertEqual(s.mail_results.count(),1)
@@ -156,7 +157,17 @@ class ServiceViews(unittest.TestCase):
                 for width in (1600,420):
                     app.resize(width,900 if width==1600 else 760)
                     for page in ('google',):
-                        app.navigate(page);pump(.15);self.assertEqual(app.page_widgets[page].horizontalScrollBar().maximum(),0)
+                        app.navigate(page);pump(.15)
+                        view=app.page_widgets[page]
+                        if hasattr(view,'rootObject'):
+                            pending=[view.rootObject()];scroll=None
+                            while pending:
+                                item=pending.pop();pending.extend(item.childItems())
+                                if item.objectName()=='quickGoogleScroll':scroll=item;break
+                            self.assertIsNotNone(scroll)
+                            self.assertLessEqual(scroll.property('contentWidth'),scroll.property('availableWidth')+1)
+                            self.assertEqual(app.quick_google.bridge.state['files'][0]['title'],'Prueba.MOV')
+                        else:self.assertEqual(view.horizontalScrollBar().maximum(),0)
                 self.assertTrue(hasattr(s,'spotify_cover'));self.assertFalse(hasattr(s,'spotify_results'))
                 app.spotify_command=Mock(return_value=True)
                 state={'id':'one','name':'Primera','artists':'Fixture','playing':True,'volume':50,'position':0,'duration':100,'art':b'','art_url':''}

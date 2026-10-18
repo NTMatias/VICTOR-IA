@@ -1,10 +1,26 @@
 # VICTOR.IA
 
-Asistente de escritorio para **Windows 10/11 de 64 bits**. Combina conversación con IA, herramientas supervisadas del PC, voz, música, conexiones y agentes de programación en una interfaz Grafito.
+Asistente de escritorio para **Windows 10/11 de 64 bits**. Combina conversación con IA, herramientas supervisadas del PC, voz, música, conexiones y agentes de programación.
+
+## VICTOR.IA 8 · Nueva interfaz única
+
+La versión de desarrollo actual utiliza **Tauri 2 + React** para toda la navegación,
+el acceso a la cuenta, el chat y las pantallas de configuración. El motor Python
+conserva las funciones y sus controles de seguridad. Incluye logos locales de
+los servicios, terminales Codex/Claude, integración de Spotify/WhatsApp y datos
+separados por cuenta. El inicio normal ya no abre la ventana principal anterior.
+
+Abre `iniciar.bat` en una instalación con el ejecutable compilado. Para compilar
+desde el código consulta [la guía de la interfaz nueva](docs/TAURI_REACT.md).
+No se necesita un servidor Vite al ejecutar la compilación final.
+
+**Los enlaces de descarga estable de abajo siguen correspondiendo a v7.**
+Esta actualización de código no publica ni impone automáticamente un nuevo
+paquete a los usuarios existentes.
 
 [**Descargar la última versión**](https://github.com/NTMatias/VICTOR-IA/releases/latest) · [**Todas las versiones**](https://github.com/NTMatias/VICTOR-IA/releases) · [**Historia y avances**](docs/HISTORIA.md)
 
-![Inicio de VICTOR.IA sin cuentas ni datos personales](docs/images/inicio.png)
+![Vista previa de la nueva interfaz, sin cuentas ni datos personales](docs/desktop_preview/react-inicio.png)
 
 ## Descargar y abrir
 

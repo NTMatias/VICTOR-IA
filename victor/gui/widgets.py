@@ -10,6 +10,8 @@ from victor.gui.tool_labels import friendly_name, confirmation_details, readable
 
 
 ICON_PATHS = {
+    "profile": '<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3Z"/>',
+    "message": '<path d="M21 11a9 9 0 0 1-13 8l-6 3 2-6A9 9 0 1 1 21 11ZM8 8h8M8 12h5"/>',
     "image": '<rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m2 18 6-6 4 4 4-6 6 8"/>',
     "home": '<path d="m3 10 9-7 9 7v10H4V10M9 20v-7h6v7"/>',
     "mic": '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>',
@@ -47,13 +49,14 @@ ICON_PATHS = {
     "previous": '<path d="m19 4-12 8 12 8ZM5 4v16"/>',
     "wifi": '<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M12 20h.1"/>',
     "cpu": '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M8 2v3M16 2v3M8 19v3M16 19v3M2 8h3M2 16h3M19 8h3M19 16h3"/>',
-    "brand": '<path fill="#283446" stroke="none" d="m12 1 10 6-2 13-8 4-8-4L2 7Z"/><path stroke="#83AFFF" stroke-width="3.5" d="m7 8 5 10 5-10"/>',
+    "brand": '<path stroke-width="5" stroke="#8C41FA" d="m5 4 7 16 7-16"/><path stroke-width="2" stroke="#BB83FF" d="m5 4 5 11"/>',
     "wave": '<path stroke-width=".65" d="M2 10v4M4 8v8M6 5v14M8 7v10M10 3v18M12 5v14M14 2v20M16 6v12M18 4v16M20 8v8M22 10v4"/>',
 }
 
-def icon(name, color="#83AFFF", size=20):
+def icon(name, color=None, size=20):
     """Iconos vectoriales de trazo consistente; independientes de emoji/fuentes."""
     from PySide6.QtSvg import QSvgRenderer
+    color=color or COLORS['accent']
     body = ICON_PATHS.get(name, ICON_PATHS["grid"])
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="{color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>'
     pix = QPixmap(size*2, size*2); pix.fill(Qt.GlobalColor.transparent)
@@ -65,17 +68,17 @@ class DashboardDial(QFrame):
     def __init__(self, caption, color):
         super().__init__(); self.caption, self.color, self.value = caption, color, None
         self.unit='%' if caption!='Red' else 'KB/s'
-        self.setMinimumSize(76, 90)
+        self.setMinimumSize(76, 104)
     def set_value(self, value):
         self.value = min(100, max(0, value)) if self.unit=='%' else max(0,value); self.update()
     def paintEvent(self, event):
         p=QPainter(self); p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
-        size=min(62, self.width()-12); x=(self.width()-size)/2
+        size=min(76, self.width()-12); x=(self.width()-size)/2
         r=QRectF(x, 5, size, size)
-        p.setPen(QPen(QColor('#373C48'), 6)); p.drawEllipse(r)
+        p.setPen(QPen(QColor(COLORS['border']), 6)); p.drawEllipse(r)
         p.setPen(QPen(QColor(self.color), 6)); p.drawArc(r, 90*16, int(-(self.value or 0)*3.6*16) if self.unit=='%' else 0)
         from victor.gui.typography import ui_font
-        p.setPen(QColor('#20242F' if self.property('light') else COLORS['text'])); f=ui_font(14,True); p.setFont(f)
+        p.setPen(QColor('#20242F' if self.property('light') else COLORS['text'])); f=ui_font(17,True); p.setFont(f)
         reading='—' if self.value is None else f'{self.value:.0f}%' if self.unit=='%' else f'{self.value:.0f}'
         p.drawText(r, Qt.AlignmentFlag.AlignCenter, reading)
         f.setPixelSize(11); f.setWeight(QFont.Weight.Normal); p.setFont(f); p.setPen(QColor(COLORS['muted']))
@@ -91,6 +94,8 @@ class ToolWorker:
         self.core=core;self.active=threading.Event()
         self.emit, self.event = emit, event
         self.registry=ToolRegistry(core.security, self.cancel, emit); self.registry.tools=core.registry.tools
+        if hasattr(core.registry, 'access_check'):
+            self.registry.access_check=core.registry.access_check
         self.thread=threading.Thread(target=self.run, name='victor-'+event, daemon=True); self.thread.start()
     def submit(self, name, args, coalesce=False):
         with self.wake:
@@ -165,7 +170,7 @@ class MessageRow(QFrame):
             layout.addStretch()
         else:
             avatar=QLabel('V'); avatar.setAlignment(Qt.AlignmentFlag.AlignCenter); avatar.setFixedSize(30,30)
-            avatar.setStyleSheet('color:#A9C8FF; background:#2B3F59; border-radius:10px; font-weight:700;')
+            avatar.setObjectName('assistantAvatar')
             layout.addWidget(avatar,alignment=Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.bubble)
         if role != "user":
@@ -173,9 +178,10 @@ class MessageRow(QFrame):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        maximum=max(120,int(self.width()*.70))
+        room=max(120,self.width()-(40 if self.bubble.role!='user' else 0))
+        maximum=max(120,int(room*(.76 if self.bubble.role=='user' else .98)))
         self.bubble.setMaximumWidth(maximum)
-        self.bubble.setMinimumWidth(min(maximum, max(240,min(720,self.bubble.label.fontMetrics().horizontalAdvance(self.bubble.label.text())+32))))
+        self.bubble.setMinimumWidth(min(maximum, max(240,min(720,self.bubble.label.fontMetrics().horizontalAdvance(self.bubble.label.text()[:512])+32))))
 
 
 class Composer(QPlainTextEdit):
@@ -189,14 +195,16 @@ class Composer(QPlainTextEdit):
 
 
 class Bubble(QFrame):
+    presentationChanged=Signal(str,object)
     def __init__(self, role, text):
         super().__init__()
-        self.setStyleSheet(bubble_style(role))
+        self.setObjectName('messageBubble')
+        self.setProperty('messageRole',role)
         self.role = role
         layout = QVBoxLayout(self)
         layout.setContentsMargins(15, 11, 15, 11)
         speaker=QLabel('TÚ' if role=='user' else 'VICTOR');self.speaker=speaker
-        speaker.setStyleSheet('font-size:11px; font-weight:600; color:#B8BCC8;')
+        speaker.setObjectName('speaker')
         layout.addWidget(speaker)
         if role == 'user':self.label = QLabel(text)
         else:
@@ -207,28 +215,40 @@ class Bubble(QFrame):
             self.label.setTextFormat(Qt.TextFormat.PlainText)
             self.label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.label)
+        from victor.gui.code_blocks import CodeBlocks
+        self.code_blocks=CodeBlocks();layout.addWidget(self.code_blocks)
         self.set_text(text)
 
     def apply_theme(self, light):
-        self.setStyleSheet(bubble_style(self.role,light))
         if self.role != 'user':self.label.apply_theme(light)
-        self.speaker.setStyleSheet('font-size:11px; font-weight:600; color:'+('#475266' if light else '#B8BCC8')+';')
+        self.speaker.setStyleSheet('')
+        self.code_blocks.apply_theme(light)
 
     def set_text(self, text):
+        self.raw_text=text
         if hasattr(self,'music'):self.music.hide();self.label.show()
-        self.label.setText(display_text(text) if self.role != "user" else text)
+        value=display_text(text) if self.role != 'user' else text
+        if self.role!='user':
+            self.code_blocks.update_text(value)
+            if not self.code_blocks.isHidden():self.label.raw=value
+            else:self.label.setText(value)
+        else:self.label.setText(value)
+        self.label.setVisible(self.role=='user' or self.code_blocks.isHidden())
+        self.presentationChanged.emit('text',text)
 
     def show_image(self,record):
         from victor.gui.images import ImageCard
         if hasattr(self,'generated_image'):self.generated_image.deleteLater()
         self.generated_image=ImageCard(record,self);self.layout().addWidget(self.generated_image)
         self.label.setToolTip('')
+        self.presentationChanged.emit('image',record)
 
     def show_music(self,state):
         if not hasattr(self,'music'):
             from victor.gui.spotify_embed import SpotifyNowPlaying
             self.music=SpotifyNowPlaying(self);self.layout().addWidget(self.music)
         self.label.clear();self.label.setToolTip('');self.label.hide();self.music.update_state(state);self.music.show()
+        self.presentationChanged.emit('music',state)
 
 
 class ApprovalCard(QFrame):
@@ -371,7 +391,7 @@ class ActionTile(AdaptiveButton):
     """Tarjeta con contenido: su altura depende del layout, no del texto del botón."""
     def __init__(self):
         from PySide6.QtWidgets import QSizePolicy
-        super().__init__();self.setStyleSheet('QPushButton {padding:0; min-height:80px;}')
+        super().__init__();self.setProperty('fluentRole','actionTile')
         policy=QSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Preferred);policy.setHeightForWidth(True);self.setSizePolicy(policy)
     def hasHeightForWidth(self):return True
     def heightForWidth(self,width):
@@ -477,12 +497,15 @@ class WindowTransitions(QObject):
         elif action=='close':after=QRect(before.center().x()-int(before.width()*.45),before.center().y()-int(before.height()*.45),int(before.width()*.9),int(before.height()*.9))
         else:
             if action!='restore':raise ValueError('Unknown window transition')
-        pixmap=w.grab()
         def complete():
             if action=='close':self.close_visual_done=True;w.close()
             elif action=='minimize':w.showMinimized()
             elif action=='maximize':w.showMaximized();w.activateWindow()
             elif restore:w.showNormal();w.setGeometry(after);w.activateWindow()
+        import os
+        if os.environ.get('VICTOR_REDUCED_MOTION')=='1':
+            self.completed.append(action);QTimer.singleShot(0,complete);return False
+        pixmap=w.grab()
         if pixmap.isNull():QTimer.singleShot(0,complete);return False
         self.overlay=WindowSnapshot(w,pixmap);self.overlay.setGeometry(before)
         self.overlay.setWindowOpacity(.12 if action=='restore_minimized' else 1.)
@@ -531,7 +554,7 @@ class AudioOrb(QPushButton):
         from PySide6.QtWidgets import QSizePolicy
         super().__init__();self.level=0.;self.target=0.;self.active=False
         self.setMinimumSize(150,150);self.setMaximumSize(250,250);self.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Preferred)
-        self.setStyleSheet('border:0;padding:0;min-width:150px;min-height:150px;background:transparent;')
+        self.setObjectName('audioOrb')
         self.timer=QTimer(self);self.timer.setInterval(40);self.timer.timeout.connect(self.tick)
         self.setAccessibleName('Activar o desactivar micrófono')
     def sizeHint(self):
@@ -554,10 +577,13 @@ class AudioOrb(QPushButton):
         from PySide6.QtGui import QRadialGradient
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
         radius=min(self.width(),self.height())*(.35+.06*self.level);cx=self.width()/2;cy=self.height()/2
-        glow=QRadialGradient(cx,cy,radius*1.4);c=QColor('#83AFFF');c.setAlpha(int(20+90*self.level));glow.setColorAt(0,c);glow.setColorAt(1,QColor(0,0,0,0))
+        from victor.gui.theme import tokens
+        cset=tokens('Light' if self.palette().color(self.palette().ColorRole.Window).lightness()>128 else 'Dark')
+        glow=QRadialGradient(cx,cy,radius*1.4);c=QColor(cset['brand']);c.setAlpha(int(20+90*self.level));glow.setColorAt(0,c);glow.setColorAt(1,QColor(0,0,0,0))
         p.setPen(Qt.PenStyle.NoPen);p.setBrush(glow);p.drawEllipse(QRectF(cx-radius*1.4,cy-radius*1.4,radius*2.8,radius*2.8))
-        p.setBrush(QColor('#252A34'));p.setPen(QPen(QColor('#455876'),1));p.drawEllipse(QRectF(cx-radius,cy-radius,radius*2,radius*2))
-        p.setPen(QPen(QColor('#83AFFF'),3,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+        p.setBrush(QColor(cset['inset']));p.setPen(QPen(QColor(cset['brand']),1));p.drawEllipse(QRectF(cx-radius,cy-radius,radius*2,radius*2))
+        p.setPen(QPen(QColor(cset['accent']),1));p.drawEllipse(QRectF(cx-radius*.85,cy-radius*.85,radius*1.7,radius*1.7))
+        p.setPen(QPen(QColor(cset['accent']),3,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
         for i in range(11):
             weight=1-abs(i-5)/6;height=8+weight*(16+80*self.level);x=cx+(i-5)*8
             p.drawLine(int(x),int(cy-height/2),int(x),int(cy+height/2))

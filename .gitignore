@@ -36,3 +36,13 @@ htmlcov/
 .cache/
 .DS_Store
 Thumbs.db
+# Machine-specific validation reports and captures can contain account data.
+docs/*.json
+docs/*.wav
+docs/desktop_preview/*
+!docs/desktop_preview/react-inicio.png
+!docs/desktop_preview/react-conexiones-logos.png
+!docs/desktop_preview/react-proveedores-logos.png
+
+!docs/desktop_preview/react-google-workspace.png
+!docs/desktop_preview/react-spotify-workspace.png

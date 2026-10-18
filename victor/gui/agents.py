@@ -32,9 +32,9 @@ class TerminalBridge(QObject):
 class AgentPage(Page):
     def __init__(self,app,agent):
         name='Codex' if agent=='codex' else 'Claude Code'
-        super().__init__(name,'Tu agente de programación completo, dentro de VICTOR.','Agentes de programación / '+name)
+        super().__init__('Agentes de programación','Tu agente de programación completo, dentro de VICTOR.','Agentes de programación / '+name)
         self.app=app;self.agent=agent;self.backend=AgentTerminal(app.config,agent);self.web_ready=False
-        row=QHBoxLayout();self.folder=QLineEdit(str(app.config.root/'workspace'));self.folder.setReadOnly(True)
+        row=QHBoxLayout();self.folder=QLineEdit(app.config.get('allowed_folders')[0]);self.folder.setReadOnly(True)
         row.addWidget(self.folder,1);self.choose=button('Elegir proyecto',self.pick,'folder');row.addWidget(self.choose);self.content.addLayout(row)
         self.model=None
         if agent=='codex':
@@ -44,11 +44,12 @@ class AgentPage(Page):
             self.model.setMinimumContentsLength(5)
             self.model.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             self.content.addWidget(self.model)
-        controls=QHBoxLayout();self.open_button=button('Abrir '+name,self.start,'terminal',True);controls.addWidget(self.open_button)
-        controls.addWidget(button('Interrumpir',self.backend.interrupt,'stop'))
-        controls.addWidget(button('Cerrar sesión de terminal',self.backend.stop,'close'))
-        controls.addWidget(button('Copiar selección',self.copy_selection,'copy'));self.content.addLayout(controls)
-        controls.addWidget(button('Adjuntar archivos',self.attach,'file'))
+        from victor.gui.widgets import ResponsiveButtons
+        self.open_button=button('Abrir '+name,self.start,'terminal',True)
+        controls=[self.open_button,button('Interrumpir',self.backend.interrupt,'stop'),
+            button('Cerrar sesión de terminal',self.backend.stop,'close'),
+            button('Copiar selección',self.copy_selection,'copy'),button('Adjuntar archivos',self.attach,'file')]
+        self.content.addWidget(ResponsiveButtons(controls,columns=3,cell_width=170))
         self.state=label(('CLI oficial disponible.' if executable(app.config,agent) else 'CLI no instalado. Consulta las instrucciones de instalación.')+' Elige el proyecto y abre el agente.');self.content.addWidget(self.state)
         self.content.addWidget(notice('El agente usa su propia cuenta, permisos y herramientas. Las peticiones y aprobaciones se hacen en su terminal. Cerrar esta terminal conserva el historial del CLI y no cierra tu cuenta.'))
         self.surface=None;self.web_profile=None
@@ -59,7 +60,7 @@ class AgentPage(Page):
     def ensure_surface(self):
         # Keep Chromium renderers out of startup when the user only needs the chat.
         if self.surface is not None:return
-        self.surface=QWebEngineView();self.surface.setMinimumHeight(480)
+        self.surface=QWebEngineView();self.surface.setMinimumHeight(320)
         profile=QWebEngineProfile(self.surface);self.web_profile=profile
         profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
         page=LocalTerminalPage(profile,self.surface,Path(__file__).parent/'terminal'/'terminal.html')

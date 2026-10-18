@@ -17,16 +17,17 @@ def label(text, kind='secondary'):
 
 def button(text, callback, glyph=None, primary=False, danger=False):
     w=AdaptiveButton(text); w.setObjectName('danger' if danger else 'primary' if primary else 'normal')
-    if glyph: w.setIcon(icon(glyph, '#F28F95' if danger else '#E9EAF1' if primary else '#A9C8FF'))
+    w.setAccessibleName(text or glyph or 'Acción')
+    if glyph:w.setIcon(icon(glyph));w.setProperty('glyphName',glyph)
     w.clicked.connect(callback); return w
 
 def card(title):
-    w=QFrame(); w.setObjectName('card'); l=QVBoxLayout(w); l.setContentsMargins(20,20,20,20); l.setSpacing(16)
+    w=QFrame(); w.setObjectName('card'); l=QVBoxLayout(w); l.setContentsMargins(16,16,16,16); l.setSpacing(12)
     if title: l.addWidget(label(title, 'cardTitle'))
     return w,l
 
 def notice(text):
-    w=label(text); w.setStyleSheet('background: #252A34; border: 1px solid #455876; border-radius: 8px; padding: 12px; color: #C3CCDB;')
+    w=label(text); w.setObjectName('notice')
     return w
 
 class Columns(QWidget):
@@ -44,8 +45,8 @@ class Page(QScrollArea):
     def __init__(self, title, subtitle, eyebrow, actions=()):
         super().__init__(); self.setWidgetResizable(True)
         self.body=QWidget(); self.body.setObjectName('pageBody'); self.setWidget(self.body)
-        self.content=QVBoxLayout(self.body); self.content.setContentsMargins(28,24,28,28); self.content.setSpacing(16)
-        self.content.addWidget(label(eyebrow.upper(),'caption'))
+        self.content=QVBoxLayout(self.body); self.content.setContentsMargins(24,20,24,20); self.content.setSpacing(14)
+        self.eyebrow=label(eyebrow.upper(),'caption');self.eyebrow.hide();self.content.addWidget(self.eyebrow)
         row=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.heading_row=row; titles=QVBoxLayout(); titles.setSpacing(8)
         self.title=label(title,'sectionTitle'); titles.addWidget(self.title); titles.addWidget(label(subtitle))
         row.addLayout(titles,1)
@@ -80,6 +81,18 @@ class Page(QScrollArea):
         for action in self.body.findChildren(AdaptiveButton):action.updateGeometry()
         for tile in self.body.findChildren(ActionTile):tile.sync_height()
     def finish(self): self.content.addStretch(1)
+
+
+class ValueCombo(QComboBox):
+    """Spanish display labels; legacy slots and configuration still consume values."""
+    def currentText(self):
+        if self.isEditable() and self.findText(super().currentText())<0:return super().currentText()
+        value=self.currentData()
+        return str(value) if value is not None else super().currentText()
+    def setCurrentText(self,value):
+        index=self.findData(value)
+        if index>=0:self.setCurrentIndex(index)
+        else:super().setCurrentText(value)
 
 
 class SpotifyPage(QScrollArea):
@@ -120,7 +133,7 @@ class SettingsManager(QWidget):
         'vision_settings': ('Modelos para visión','Configura el análisis visual de capturas de pantalla.'),
         'security': ('Seguridad y permisos','Decide qué puede hacer el asistente y qué necesita confirmación.'),
     }
-    LABELS={'desktop_orb_enabled':'Mostrar orbe en el escritorio','desktop_orb_corner':'Esquina del orbe','provider':'Proveedor principal','fallback':'Orden de respaldo','temperature':'Temperatura','max_tokens':'Límite de tokens',
+    LABELS={'ai_reasoning_effort':'Profundidad del razonamiento','desktop_orb_enabled':'Mostrar orbe en el escritorio','desktop_orb_corner':'Esquina del orbe','provider':'Proveedor principal','fallback':'Orden de respaldo','temperature':'Temperatura','max_tokens':'Límite de tokens',
         'context_chars':'Contexto conversacional (caracteres)','voice_mode':'Modo de escucha','wake_word':'Palabra de activación',
         'language':'Idioma','microphone':'Micrófono (índice; vacío = predeterminado)','voice_backend':'Motor de reconocimiento',
         'whisper_model':'Modelo Whisper','voice_enabled':'Leer respuestas en voz alta','tts_backend':'Motor de síntesis',
@@ -136,7 +149,7 @@ class SettingsManager(QWidget):
         'ollama_url':'URL del servidor','ollama_light':'Modo ligero (modelo 3B)','ollama_gpu':'CPU / GPU',
         'ollama_timeout':'Tiempo de espera (segundos)','ollama_context':'Contexto del modelo (tokens)','ollama_keep_alive':'Mantener cargado (ej. 5m)',
         'vision_provider':'Proveedor de visión','vision_model':'Modelo de visión','security':'Nivel de seguridad',
-        'action_confirmations':'Pedir confirmación antes de acciones', 'remote_block_all':'Bloquear todo acceso remoto','remote_high_policy':'Acciones altas desde Telegram (block / pc)',
+        'action_confirmations':'Pedir confirmación antes de acciones', 'remote_block_all':'Bloquear todo acceso remoto','remote_high_policy':'Acciones de riesgo desde Telegram',
         'remote_rate_limit':'Límite de órdenes Telegram por minuto','telegram_allowed_ids':'Usuarios Telegram autorizados (JSON)',
         'allowed_folders':'Carpetas autorizadas (JSON)','applications':'Aplicaciones por alias (JSON)'}
     def __init__(self, app):
@@ -148,8 +161,8 @@ class SettingsManager(QWidget):
         choices={'provider':PROVIDERS,'vision_provider':PROVIDERS,'theme':('Dark','Light','System'),'security':('normal','strict'),
             'voice_mode':('manual','push-to-talk','continua'),'voice_backend':('whisper','google','openai'),'ollama_gpu':('auto','cpu'),
             'openai_transcription_model':('gpt-transcribe','gpt-4o-transcribe','gpt-4o-mini-transcribe'),
-            'tts_backend':('edge','sapi'),'remote_high_policy':('block','pc'),
-            'voice_noise_level':('suave','moderado','intenso'),
+            'tts_backend':('edge',),'remote_high_policy':('block','pc'),
+            'voice_noise_level':('suave','moderado','intenso'),'ai_reasoning_effort':('low','medium','high'),
             'desktop_orb_corner':('bottom-right','bottom-left','top-right','top-left'),
             'edge_voice':('es-MX-JorgeNeural','es-EC-LuisNeural','es-CO-GonzaloNeural','es-PE-AlexNeural','es-MX-DaliaNeural')}
         if isinstance(value,bool): w=QCheckBox(); w.setChecked(value)
@@ -158,7 +171,13 @@ class SettingsManager(QWidget):
             for title,corner in [('Abajo a la derecha','bottom-right'),('Abajo a la izquierda','bottom-left'),('Arriba a la derecha','top-right'),('Arriba a la izquierda','top-left')]:w.addItem(title,corner)
             w.setCurrentIndex(w.findData(value))
         elif key in choices:
-            w=QComboBox(); w.addItems(choices[key])
+            w=ValueCombo()
+            names={'Dark':'Oscuro','Light':'Claro','System':'Seguir el sistema','normal':'Estándar','strict':'Estricto',
+                'manual':'Manual','push-to-talk':'Pulsar para hablar','continua':'Escucha continua',
+                'whisper':'Whisper local','google':'Google · en línea','openai':'OpenAI · en línea',
+                'auto':'Automático','cpu':'Solo procesador','edge':'Voz de Microsoft Edge',
+                'block':'Bloquear','pc':'Confirmar en este PC','low':'Breve y rápido','medium':'Equilibrado','high':'Más detallado'}
+            for item in choices[key]:w.addItem(names.get(item,item),item)
             if key=='edge_voice': w.setEditable(True)
             w.setCurrentText(str(value))
         elif key in ('temperature','max_tokens','context_chars','voice_rate','ollama_context'):
@@ -177,7 +196,12 @@ class SettingsManager(QWidget):
                 layout.addWidget(label('Modelo '+p)); layout.addWidget(w)
             return
         w=self.field(key,value)
+        w.setAccessibleName(self.LABELS.get(key,key))
+        if not isinstance(w,QSlider):
+            from .premium import SettingRow
+            layout.addWidget(SettingRow(self.LABELS.get(key,key),w));return
         row=QHBoxLayout(); row.addWidget(label(self.LABELS.get(key,key)),1)
+        if isinstance(w,QCheckBox):row.addWidget(w);layout.addLayout(row);return
         if isinstance(w,QSlider):
             reading=label(str(value));reading.setWordWrap(False);reading.setProperty('slider_readout',True);row.addWidget(reading)
             w.valueChanged.connect(lambda v,r=reading,f=w.property('factor'):r.setText(f'{v/f:g}'))
@@ -185,6 +209,9 @@ class SettingsManager(QWidget):
 
 
     def build_group(self,group,keys):
+        if group=='ia':
+            from .ai_settings import build_ai_page
+            return build_ai_page(self,keys)
         title,desc=self.TITLES[group]
         save_keys=tuple(keys)+(('models',) if group=='ollama' else ('context_chars',) if group=='personality' else ())
         save=button('Guardar política' if group=='security' else 'Guardar cambios',lambda:self.save(save_keys),'check',True)
@@ -194,6 +221,8 @@ class SettingsManager(QWidget):
         cfg=self.app.config.snapshot()
         def panel(side,title,fields=()):
             c,l=card(title); (ll if side=='left' else rl).addWidget(c)
+            from PySide6.QtWidgets import QSizePolicy
+            c.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Maximum);l.setAlignment(Qt.AlignmentFlag.AlignTop)
             for key in fields:self.add_field(l,key,cfg[key])
             return c,l
         def linked(key,layout):
@@ -204,60 +233,7 @@ class SettingsManager(QWidget):
                 w=QSlider(Qt.Orientation.Horizontal);w.setRange(original.minimum(),original.maximum());w.setValue(original.value());w.valueChanged.connect(original.setValue);original.valueChanged.connect(w.setValue)
             else:return
             layout.addWidget(label('Modelo local' if key=='model:Ollama' else self.LABELS.get(key,key)));layout.addWidget(w)
-        if group=='ia':
-            c,l=panel('left','Proveedor principal'); self.provider_buttons={}
-            from PySide6.QtWidgets import QButtonGroup
-            self.provider_group=QButtonGroup(self);self.provider_group.setExclusive(True)
-            self.field('provider',cfg['provider']).hide()
-            self.model_stack=QStackedWidget()
-            for index,provider in enumerate(PROVIDERS):
-                w=button(provider+'\n'+('Local' if provider=='Ollama' else 'API'),lambda checked=False,p=provider:self.select_provider(p))
-                w.setIcon(brand_icon(provider));w.setIconSize(__import__('PySide6.QtCore',fromlist=['QSize']).QSize(26,26))
-                w.setCheckable(True);w.setStyleSheet('min-height:42px;');self.provider_buttons[provider]=w;self.provider_group.addButton(w)
-                model=QLineEdit(cfg['models'][provider]);self.fields['model:'+provider]=model;self.model_stack.addWidget(model)
-            l.addWidget(ResponsiveButtons(self.provider_buttons.values(),columns=4,cell_width=112));l.addWidget(label('Modelo activo'));l.addWidget(self.model_stack)
-            l.addWidget(label('Proveedor principal'));l.addWidget(self.fields['provider']);self.fields['provider'].show()
-            self.fields['provider'].currentTextChanged.connect(self.select_provider);self.select_provider(cfg['provider'])
-            _,order=panel('left','Orden de respaldo')
-            self.fallback_list=QListWidget();self.fallback_list.setFixedHeight(135)
-            self.fallback_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
-            self.fallback_list.addItems(cfg['fallback']);order.addWidget(self.fallback_list)
-            self.field('fallback',cfg['fallback']).hide()
-            self.fallback_list.model().rowsMoved.connect(self.sync_fallback)
-            row=QHBoxLayout();self.fallback_provider=QComboBox();self.fallback_provider.addItems(PROVIDERS);row.addWidget(self.fallback_provider,1)
-            row.addWidget(button('Añadir',self.add_fallback,'plus'));row.addWidget(button('Quitar',self.remove_fallback,'close'));order.addLayout(row)
-            order.addWidget(label('Arrastra para cambiar el orden. Cada proveedor usa su modelo editable.'))
-            panel('right','Parámetros de generación',('temperature','max_tokens','context_chars','ai_reasoning_effort'))
-            from victor.gui.ai_accounts import AccountPanel
-            self.account_panels={};self.account_cards={}
-            for provider in ('OpenAI',):
-                account_card,accounts_layout=panel('left','');self.account_cards[provider]=account_card;ll.insertWidget(1,account_card)
-                account_panel=AccountPanel(self.app,provider);self.account_panels[provider]=account_panel;accounts_layout.addWidget(account_panel)
-            gemini_card,gemini_layout=panel('left','Gemini · API key')
-            self.account_cards['Gemini']=gemini_card;ll.insertWidget(1,gemini_card)
-            gemini_layout.addWidget(label('Gemini se conecta mediante tu clave personal. Obtén la clave en Google AI Studio y guárdala en Claves API personales.'))
-            self.gemini_key_link=button('Obtener API key de Gemini',lambda:webbrowser.open('https://aistudio.google.com/apikey'),'link')
-            gemini_layout.addWidget(self.gemini_key_link)
-            self.select_provider(cfg['provider'])
-            _,l=panel('right','Claves API personales')
-            l.addWidget(label('Introduce tu propia clave para cada proveedor. Se guarda cifrada para tu usuario de Windows y se usa en la siguiente petición.'))
-            for provider in KEYS:
-                l.addWidget(label(provider,'bodyTitle'))
-                if provider=='Gemini':
-                    l.addWidget(button('Crear o consultar clave en Google AI Studio',lambda:webbrowser.open('https://aistudio.google.com/apikey'),'link'))
-                entry=QLineEdit();entry.setEchoMode(QLineEdit.EchoMode.Password);entry.setMaxLength(4096)
-                entry.setPlaceholderText('Pega una clave nueva para guardar o reemplazar')
-                entry.setAccessibleName('Clave API personal de '+provider);self.api_key_fields[provider]=entry;l.addWidget(entry)
-                state=label('');self.api_key_status[provider]=state;l.addWidget(state)
-                row=QHBoxLayout()
-                show=QCheckBox('Mostrar clave');show.toggled.connect(lambda visible,w=entry:w.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password));l.addWidget(show)
-                row.addWidget(button('Guardar clave',lambda checked=False,p=provider:self.save_api_keys(p),'check'))
-                row.addWidget(button('Quitar clave personal',lambda checked=False,p=provider:self.remove_api_key(p),'close'))
-                l.addLayout(row)
-                l.addWidget(button('Probar conexión '+provider,lambda checked=False,p=provider:self.test_api(p),'link'))
-            l.addWidget(notice('Ollama es local y no requiere clave. La clave personal tiene prioridad sobre .env. Al quitarla, vuelve a usarse la de .env si existe. Guardar no comprueba saldo ni permisos.'))
-            self.refresh_api_keys()
-        elif group=='voice_settings':
+        if group=='voice_settings':
             _,l=panel('left','Reconocimiento de voz',('voice_backend','openai_transcription_model'))
             self.recognition_state=label('');l.addWidget(self.recognition_state)
             l.addWidget(label('OpenAI transcribe tu audio con su API. Puedes conversar con Gemini, Anthropic u Ollama y usar OpenAI solo para reconocer tu voz.'))
@@ -289,7 +265,10 @@ class SettingsManager(QWidget):
             _,orb=panel('left','Orbe del escritorio',('desktop_orb_enabled','desktop_orb_corner'))
             orb.addWidget(notice('Azul: tu voz. Violeta: voz de VICTOR. Mantén pulsado el centro y arrastra para moverlo. Permanece quieto en silencio.'))
             _,access=panel('right','Acceso a la aplicación')
-            access.addWidget(button('Cambiar contraseña local',self.change_local_password,'lock'))
+            access.addWidget(button('Cambiar contraseña',self.change_local_password,'lock'))
+            self.logout_button=button('Cerrar sesión y cambiar de cuenta' if getattr(self.app.auth,'cloud',False) else 'Cerrar sesión',self.app.logout_account,'close')
+            self.logout_button.setObjectName('logoutAccount');access.addWidget(self.logout_button)
+            access.addWidget(notice('Tus chats, recuerdos, preferencias y conexiones se conservan en el perfil de esta cuenta en esta PC. Al entrar con otra cuenta se carga su propio perfil.'))
             access.addWidget(button('Administración de cuentas',self.open_cloud_admin,'shield'))
             access.addWidget(button('Comprobar actualizaciones',self.check_updates,'download'))
             _,l=panel('left','Apariencia',('theme',));row=QHBoxLayout()
@@ -329,6 +308,8 @@ class SettingsManager(QWidget):
             l.addWidget(label('Protección de inicio de sesión con clave maestra o PIN para este equipo.'))
             l.addWidget(button('Cambiar clave de acceso',self.open_change_password,'lock'))
             l.addWidget(button('Bloquear aplicación ahora',self.app.lock_session,'lock'))
+        from victor.gui.premium import collapse_cards
+        collapse_cards(ll,keep=1 if group=='security' else 2);collapse_cards(rl,keep=2)
         ll.addStretch();rl.addStretch();page.content.addWidget(Columns(left,right))
         message=label('');self.messages[group]=message;page.content.addWidget(message);page.finish();return page
 
@@ -356,10 +337,15 @@ class SettingsManager(QWidget):
         if self.fields['provider'].currentText()!=provider: self.fields['provider'].setCurrentText(provider)
         for p,w in self.provider_buttons.items():
             w.setChecked(p==provider)
-            w.setText(p+'\n'+('Cuenta' if self.app.config.get('auth_methods').get(p)=='account' else 'Local' if p=='Ollama' else 'API'))
+            if hasattr(w,'set_connection_method'):w.set_connection_method(self.app.config.get('auth_methods').get(p))
+            else:w.setText(p+'\n'+('Cuenta' if self.app.config.get('auth_methods').get(p)=='account' else 'Local' if p=='Ollama' else 'API'))
         for p,w in getattr(self,'account_cards',{}).items():w.setVisible(p==provider)
         self.model_stack.setCurrentIndex(PROVIDERS.index(provider))
         self.model_stack.setVisible(self.app.config.get('auth_methods').get(provider)!='account')
+        if hasattr(self,'model_method_hint'):
+            account=self.app.config.get('auth_methods').get(provider)=='account'
+            self.model_method_hint.setText('Cuenta ChatGPT · modelo y sesión en Avanzado' if account else 'Modelo local · sin API key' if provider=='Ollama' else 'API · usa el identificador de modelo de tu proveedor')
+        if hasattr(self,'api_provider') and provider!='Ollama':self.api_provider.setCurrentText(provider)
         for key in ('temperature','max_tokens'):
             if key in self.fields:self.fields[key].setEnabled(self.app.config.get('auth_methods').get(provider)!='account')
 
@@ -509,13 +495,17 @@ class Sections:
         a.history_search.returnPressed.connect(a.refresh_history); a.history_search.textChanged.connect(a.refresh_history)
         row.addWidget(a.history_search,1); row.addWidget(button('Nueva',self.new_chat,'plus',True)); ll.addLayout(row)
         a.history_list=QListWidget(); a.history_list.itemClicked.connect(self.preview_history); ll.addWidget(a.history_list)
+        from .premium import ListPlaceholder
+        ListPlaceholder(a.history_list,'Aún no hay conversaciones','Tus chats guardados aparecerán aquí.','message')
         right,rl=card('Vista previa de conversación'); self.history_heading=label('Selecciona una conversación','cardTitle'); rl.addWidget(self.history_heading)
-        self.history_preview=self.output(rl); row=QHBoxLayout(); row.addStretch(); row.addWidget(button('Eliminar',self.delete_chat,'trash',danger=True)); row.addWidget(button('Continuar conversación',self.continue_chat,'file',True)); rl.addLayout(row)
+        from victor.gui.chat_text import MarkdownBrowser
+        self.history_preview=MarkdownBrowser();self.history_preview.setMinimumHeight(260);rl.addWidget(self.history_preview,1)
+        row=QHBoxLayout(); row.addStretch(); row.addWidget(button('Eliminar',self.delete_chat,'trash',danger=True)); row.addWidget(button('Continuar conversación',self.continue_chat,'file',True)); rl.addLayout(row)
         page.content.addWidget(Columns(left,right,weights=[4,5])); self.pages['history']=page
 
     def preview_history(self,item):
         rows=self.app.core.history.messages(item.data(Qt.ItemDataRole.UserRole)); self.history_heading.setText(item.text())
-        self.history_preview.setPlainText('\n\n'.join(('TÚ' if r['role']=='user' else self.app.config.get('name'))+'\n'+r['content'] for r in rows))
+        self.history_preview.set_markdown('\n\n'.join('**'+('TÚ' if r['role']=='user' else self.app.config.get('name'))+'**\n\n'+r['content'] for r in rows),self.app.config.get('theme'))
     def continue_chat(self):
         item=self.app.history_list.currentItem()
         if item: self.app.load_conversation(item.data(Qt.ItemDataRole.UserRole)); self.app.navigate('home')
@@ -537,7 +527,11 @@ class Sections:
         ll.addWidget(notice('Los recuerdos se almacenan en este PC y se conservan entre sesiones.')); ll.addStretch()
         right,rl=card('Recuerdos guardados'); a.memory_search=QLineEdit(); a.memory_search.setPlaceholderText('Buscar recuerdos por clave o contenido'); a.memory_search.textChanged.connect(a.refresh_memories); rl.addWidget(a.memory_search)
         a.memory_list=QListWidget(); rl.addWidget(a.memory_list); rl.addWidget(button('Eliminar seleccionado',a.forget_memory,'trash',danger=True),alignment=Qt.AlignmentFlag.AlignRight)
-        page.content.addWidget(Columns(left,right,weights=[4,5])); self.pages['memory']=page
+        from .premium import ListPlaceholder
+        ListPlaceholder(a.memory_list,'Tu memoria personal','Guarda preferencias y datos útiles para VICTOR.','memory')
+        from PySide6.QtWidgets import QSizePolicy
+        left.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Maximum)
+        page.content.addWidget(Columns(right,left,weights=[5,4])); self.pages['memory']=page
 
     def tile(self,title,detail,glyph,callback):
         w=ActionTile();w.setObjectName('normal');w.clicked.connect(callback);w.setAccessibleName(title);w.setToolTip(title+' · '+detail)
@@ -630,42 +624,8 @@ class Sections:
         page.content.addWidget(Columns(left,right)); page.finish(); self.pages['internet']=page
 
     def build_spotify(self):
-        from victor.gui.spotify_embed import SpotifyEmbed
-        page=SpotifyPage()
-        page.content.addWidget(label('CONEXIONES / SPOTIFY','caption'))
-        header=QHBoxLayout();page.title=label('Spotify','sectionTitle');header.addWidget(page.title,1)
-        header.addWidget(button('Conectar Spotify',self.app.connect_spotify,'link'));page.content.addLayout(header)
-        self.spotify_now_card,ll=card(None);ll.setContentsMargins(16,16,16,16);ll.setSpacing(12)
-        heading=QHBoxLayout();heading.addWidget(label('Reproduciendo ahora','cardTitle'),1)
-        self.spotify_status=label('Sin reproducción');heading.addWidget(self.spotify_status);ll.addLayout(heading)
-        artwork=QWidget();artwork.setMaximumWidth(240);art=QVBoxLayout(artwork);art.setContentsMargins(0,0,0,0)
-        self.spotify_cover=CoverArt();art.addWidget(self.spotify_cover,alignment=Qt.AlignmentFlag.AlignTop)
-        controls=QWidget();cl=QVBoxLayout(controls);cl.setContentsMargins(0,0,0,0);cl.setSpacing(8)
-        self.spotify_title=label('Elige una canción en tu biblioteca.','cardTitle');cl.addWidget(self.spotify_title)
-        self.spotify_artist=label('');cl.addWidget(self.spotify_artist)
-        self.spotify_play=button('Reproducir / Pausar',lambda:self.app.player.action('toggle'),'play')
-        cl.addWidget(ResponsiveButtons([
-            button('Anterior',lambda:self.app.player.action('spotify_previous'),'previous'),self.spotify_play,
-            button('Siguiente',lambda:self.app.player.action('spotify_next'),'next')],columns=3,cell_width=104))
-        cl.addWidget(label('Volumen Spotify'));self.spotify_volume=QSlider(Qt.Orientation.Horizontal)
-        self.spotify_volume.setRange(0,100);self.spotify_volume.setAccessibleName('Volumen Spotify')
-        self.spotify_volume.valueChanged.connect(lambda value:self.app.player.volume.setValue(value))
-        self.spotify_volume.sliderReleased.connect(lambda:self.app.player.flush_volume());cl.addWidget(self.spotify_volume)
-        cl.addWidget(label('Posición de reproducción'));self.spotify_position=QSlider(Qt.Orientation.Horizontal)
-        self.spotify_position.setRange(0,0);self.spotify_position.setAccessibleName('Posición de reproducción')
-        self.spotify_position.sliderReleased.connect(lambda:self.app.spotify_command('spotify_seek',{'position':self.spotify_position.value()}));cl.addWidget(self.spotify_position)
-        cl.addWidget(button('Mostrar / ocultar mini reproductor',self.toggle_player,'screen'))
-        self.spotify_now=Columns(artwork,controls,weights=[2,3],breakpoint=0);ll.addWidget(self.spotify_now)
-        from PySide6.QtWidgets import QSizePolicy
-        for text in (self.spotify_title,self.spotify_artist):
-            text.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
-        self.spotify_status.setWordWrap(False);self.spotify_status.setMinimumWidth(80);self.spotify_status.setMaximumWidth(200)
-        left=QWidget();left_layout=QVBoxLayout(left);left_layout.setContentsMargins(0,0,0,0)
-        left_layout.addWidget(self.spotify_now_card);left_layout.addStretch(1)
-        self.spotify_embed=SpotifyEmbed(self.app);self.spotify_embed.setMinimumHeight(500)
-        self.spotify_columns=Columns(left,self.spotify_embed,breakpoint=1100)
-        page.content.addWidget(self.spotify_columns,1)
-        self.pages['spotify']=page
+        from .spotify_page import build_spotify_page
+        build_spotify_page(self)
 
     def toggle_player(self):
         player=self.app.player;player.dismissed=not player.dismissed
@@ -768,6 +728,15 @@ class Sections:
 
     def refresh_connections(self):
         a=self.app
+        hub=a.page_widgets.get('connections')
+        if hub:
+            states={'spotify':'Reproducción disponible' if getattr(a,'player',None) and a.player.state else 'Sesión guardada · abrir para comprobar' if a.core.spotify.cache.path.exists() else 'Sin cuenta vinculada',
+                'google':'Sesión guardada · abrir para comprobar' if a.core.google.cache.path.exists() else 'Sin cuenta vinculada',
+                'whatsapp':{'connected':'Conectado','loading':'Sincronizando','qr':'Pendiente de vincular'}.get(a.whatsapp_recent.state,'Sin cuenta vinculada'),
+                'telegram':'Bot activo' if a.telegram.running else 'Bot detenido',
+                'remote':'Servidor activo' if a.local_remote.ready.is_set() else 'Servidor detenido'}
+            states['mail']=states['google']
+            for key,text in states.items():hub.service_status[key].setText(text)
         self.remote_status.setText('Servidor activo' if a.local_remote.ready.is_set() else 'Iniciando…' if a.local_remote.running else 'Servidor detenido')
         self.remote_address.setText(f'https://{a.local_remote.address}:{a.local_remote.port}/' if a.local_remote.ready.is_set() else '')
         selected=self.remote_devices.currentItem();selected=selected.data(Qt.ItemDataRole.UserRole) if selected else None
@@ -827,7 +796,12 @@ class Sections:
                                     'Reproduciendo' if state.get('playing') else 'En pausa' if state else 'Sin reproducción')
         self.spotify_title.setText(state.get('name') or 'Elige una canción en tu biblioteca.')
         self.spotify_artist.setText(state.get('artists',''))
-        self.spotify_play.setIcon(icon('pause' if state.get('playing') else 'play'))
+        from .premium_theme import tokens
+        self.spotify_play.setIcon(icon('pause' if state.get('playing') else 'play',tokens(self.app.config.get('theme'))['on_brand'],size=26))
+        from .spotify_player import playback_time
+        self.spotify_elapsed.setText(playback_time(state.get('position',0)))
+        self.spotify_duration.setText(playback_time(state.get('duration',0)))
+        self.spotify_volume_readout.setText(str(state['volume'])+' %' if state.get('volume') is not None else '—')
         self.spotify_play.setAccessibleName('Pausar' if state.get('playing') else 'Reproducir')
         if not self.spotify_position.isSliderDown():
             self.spotify_position.setRange(0,state.get('duration',0));self.spotify_position.setValue(state.get('position',0))

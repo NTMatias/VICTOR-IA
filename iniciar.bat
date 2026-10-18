@@ -8,7 +8,7 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
 )
 rem Usar este entorno directamente: activate.bat puede conservar una ruta antigua.
-"%~dp0.venv\Scripts\python.exe" "%~dp0main.py" %*
+call "%~dp0iniciar_moderno.bat"
 if errorlevel 1 (
     echo.
     echo VICTOR.IA no pudo arrancar. Revisa el mensaje anterior y data\victor.log.

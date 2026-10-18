@@ -5,7 +5,7 @@ import queue
 import threading
 import time
 from datetime import datetime
-from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QPoint, QEasingCurve
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont, QShortcut, QKeySequence
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QVBoxLayout,
     QHBoxLayout, QBoxLayout, QGridLayout, QScrollArea, QTabWidget, QListWidget, QListWidgetItem, QLineEdit, QPlainTextEdit, QComboBox, QMessageBox, QStackedWidget, QSizeGrip, QSizePolicy)
@@ -40,8 +40,10 @@ class GUIManager(QMainWindow):
         self.desktop_orb.positionSaved.connect(lambda x,y:self.config.save({'desktop_orb_position':[x,y]}))
         self.events = queue.Queue()
         self.core = VictorCore(config, self.emit)
-        self.core.access_check=lambda:self.auth.authenticated
-        self.core.registry.access_check=lambda:self.auth.authenticated
+        self.update_required=False
+        self.switch_account_requested=False
+        self.core.access_check=lambda:self.auth.authenticated and not self.update_required and not self.switch_account_requested
+        self.core.registry.access_check=self.core.access_check
         from victor.updates import Updates
         self.updates=Updates(config.root,self.emit);self.update_dialog=None;self.notified_versions=set()
         register_player(self.core)
@@ -69,7 +71,9 @@ class GUIManager(QMainWindow):
         self.auth_thread = None
         self.metrics = MetricsWorker(self.emit)
         self.closing = False
+        self.started_at=time.monotonic();self.recent_activity=[]
         self.closed_cleanly = False
+        self.close_deadline = None
         from victor.gui.images import ImageController
         self.images=ImageController(self)
         self.approvals = []
@@ -81,19 +85,25 @@ class GUIManager(QMainWindow):
         self.drawer_open = False
         self.presentation = False
         self.setWindowTitle("VICTOR.IA · Asistente personal")
-        self.setWindowFlag(Qt.WindowType.FramelessWindowHint,True)
+        import os
+        self.native_titlebar=os.environ.get('VICTOR_NATIVE_TITLEBAR')=='1'
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint,not self.native_titlebar)
         self.resize(1600, 900)
-        self.setMinimumSize(420, 640)
+        self.setMinimumSize(420, 480)
         from victor.gui.theme import load_fonts
         load_fonts()
         from victor.gui.typography import install,ui_font
         install();self.setFont(ui_font())
-        self.setStyleSheet(STYLE)
+        from victor.gui.theme import ThemeManager
+        self.theme_manager=ThemeManager(self);self.theme_manager.apply(config.get('theme'))
         self.window_transitions=WindowTransitions(self)
         self.build()
         self.player = SpotifyMiniPlayer(self)
-        self.player.setParent(self.home_side)
-        self.home_side_layout.addWidget(self.player)
+        self.player.setParent(self.playback_dock)
+        self.playback_layout.addWidget(self.player)
+        if not self.native_titlebar:
+            from victor.gui.premium import ResizeHandles
+            self.resize_handles=ResizeHandles(self)
         self.tool_worker = ToolWorker(self.core, self.emit)
         self.spotify_controls = ToolWorker(self.core, self.emit, "spotify_control_result")
         from victor.integrations.spotify_web import SpotifyWebPlayer
@@ -110,6 +120,8 @@ class GUIManager(QMainWindow):
         self.refresh_history()
         self.refresh_memories()
         self.refresh_config()
+        from .quick_home import install_quick_home
+        install_quick_home(self)
         self.poll_timer = QTimer(self)
         self.poll_timer.timeout.connect(self.poll)
         self.poll_timer.start(50)
@@ -132,7 +144,6 @@ class GUIManager(QMainWindow):
             self.voice_restart_timer.start(500)
         self._resume_service(self.telegram,'telegram_enabled')
         self._resume_service(self.local_remote,'local_remote_enabled')
-        if self.sections.whatsapp_embed.profile.is_dir():QTimer.singleShot(0,self.sections.whatsapp_embed.start)
 
     def _resume_service(self,service,key):
         if self.closing or not self.auth.authenticated or not self.config.get(key):return
@@ -155,7 +166,7 @@ class GUIManager(QMainWindow):
         self.window_stack=QStackedWidget(self.outer)
         outer_box=QVBoxLayout(self.outer); outer_box.setContentsMargins(0,0,0,0); outer_box.addWidget(self.window_stack)
         self.main_app_widget=QWidget(); self.main_app_widget.setObjectName('mainApp')
-        self.outer_layout=QHBoxLayout(self.main_app_widget); self.outer_layout.setContentsMargins(24,22,24,22); self.outer_layout.setSpacing(0)
+        self.outer_layout=QHBoxLayout(self.main_app_widget); self.outer_layout.setContentsMargins(1,1,1,1); self.outer_layout.setSpacing(0)
         self.login_overlay=LoginOverlay(self.auth,self)
         self.login_overlay.authenticated.connect(self.on_login_success)
         self.window_stack.addWidget(self.main_app_widget)
@@ -164,32 +175,37 @@ class GUIManager(QMainWindow):
             self.window_stack.setCurrentWidget(self.login_overlay)
         else:
             self.window_stack.setCurrentWidget(self.main_app_widget)
-        self.sidebar=QFrame(); self.sidebar.setObjectName('sidebar'); self.sidebar.setFixedWidth(220)
-        sl=QVBoxLayout(self.sidebar); sl.setContentsMargins(13,22,13,18); sl.setSpacing(5)
-        brand_row=QHBoxLayout(); brand_mark=QLabel(); brand_mark.setPixmap(icon('brand',size=34).pixmap(34,34));brand_row.addWidget(brand_mark)
-        brand=QLabel('<b>VICTOR.<span style="color:#83AFFF">IA</span></b>')
+        self.sidebar=QFrame(); self.sidebar.setObjectName('sidebar'); self.sidebar.setFixedWidth(244)
+        sl=QVBoxLayout(self.sidebar); sl.setContentsMargins(16,22,16,16); sl.setSpacing(10)
+        brand_row=QHBoxLayout(); brand_mark=QLabel();brand_mark.setObjectName('sectionIcon');brand_mark.setFixedSize(54,54);brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter);brand_mark.setPixmap(icon('brand',size=42).pixmap(42,42));brand_row.addWidget(brand_mark)
+        brand=QLabel('VICTOR.IA');brand.setObjectName('brandText')
         self.brand_text=brand
-        brand.setStyleSheet('font-size:18px;'); brand.setMinimumHeight(38); brand_row.addWidget(brand,1); sl.addLayout(brand_row)
-        self.brand_caption=label('ASISTENTE\nPERSONAL','caption'); self.brand_caption.setStyleSheet('font-size:9px; color:#9196A5; letter-spacing:2px;');self.brand_caption.setContentsMargins(42,0,0,12); sl.addWidget(self.brand_caption)
+        brand.setMinimumHeight(38); brand_row.addWidget(brand,1); sl.addLayout(brand_row)
+        self.brand_caption=label('ASISTENTE PERSONAL','brandCaption');self.brand_caption.setContentsMargins(58,0,0,18); sl.addWidget(self.brand_caption)
+        self.sidebar_search=button('Buscar · Ctrl + K',self.focus_command,'search');self.sidebar_search.setObjectName('sidebarSearch');sl.addWidget(self.sidebar_search);sl.addSpacing(10)
         self.nav_buttons={}; self.nav_labels={};self.nav_headers=[]
-        headings={'home':'ASISTENTE','history':'TU ESPACIO','windows':'TRABAJO','security':'CONFIGURACIÓN'}
+        nav_body=QWidget();nav_box=QVBoxLayout(nav_body);nav_box.setContentsMargins(0,0,0,0);nav_box.setSpacing(10)
+        self.nav_scroll=QScrollArea();self.nav_scroll.setWidgetResizable(True);self.nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav_scroll.setWidget(nav_body);sl.addWidget(self.nav_scroll,1)
+        headings={}
         for key,name,glyph in [('home','Inicio','home'),('voice','Voz','mic'),('history','Historial','clock'),('memory','Memoria','memory'),
-            ('windows','Herramientas','grid'),('spotify','Conexiones','link'),('codex','Agentes de programación','terminal'),('security','Seguridad','shield'),('ia','Ajustes','settings')]:
+            ('connections','Conexiones','link'),('codex','Agentes de programación','terminal'),('security','Seguridad','shield'),('ia','Ajustes','settings')]:
             if key in headings:
                 heading=label(headings[key],'caption');heading.setStyleSheet('font-size:9px; color:#9196A5; padding:5px 12px 0px;');sl.addWidget(heading);self.nav_headers.append(heading)
-            w=button(name,lambda checked=False,k=key:self.navigate(k),glyph); w.setObjectName('nav'); w.setCheckable(True); w.setMinimumHeight(38)
-            self.nav_buttons[key]=w; self.nav_labels[key]=name; sl.addWidget(w)
-        sl.addStretch()
-        self.lock_nav=button('Bloquear app',self.lock_session,'lock')
-        self.lock_nav.setObjectName('lockBtn'); self.lock_nav.setFixedHeight(34); sl.addWidget(self.lock_nav)
+            w=button(name,lambda checked=False,k=key:self.navigate(k),glyph); w.setObjectName('nav'); w.setCheckable(True); w.setMinimumHeight(40);w.setIconSize(__import__('PySide6.QtCore',fromlist=['QSize']).QSize(25,25))
+            w.setProperty('navMultiline',key=='codex')
+            self.nav_buttons[key]=w; self.nav_labels[key]=name; nav_box.addWidget(w)
+        nav_box.addStretch()
+        self.lock_nav=button('Mi cuenta',self.account_menu,'profile')
+        self.lock_nav.setObjectName('profileButton'); self.lock_nav.setMinimumHeight(42); sl.addWidget(self.lock_nav)
         self.sidebar_connection=label('● IA sin verificar','caption'); sl.addWidget(self.sidebar_connection)
         self.outer_layout.addWidget(self.sidebar)
         self.shell=QWidget(); self.shell.setObjectName('shell'); shell=QVBoxLayout(self.shell); shell.setContentsMargins(0,0,0,0); shell.setSpacing(0)
         self.outer_layout.addWidget(self.shell,1)
-        self.header=QFrame(); self.header.setObjectName('header'); self.header.setFixedHeight(68)
-        header=QHBoxLayout(self.header); header.setContentsMargins(27,12,22,12)
+        self.header=QFrame(); self.header.setObjectName('header'); self.header.setFixedHeight(64)
+        header=QHBoxLayout(self.header); header.setContentsMargins(14,8,12,8);header.setSpacing(8);self.header_layout=header
         self.menu=button('',self.toggle_drawer,'list'); self.menu.setObjectName('compact'); self.menu.setFixedWidth(32); header.addWidget(self.menu)
-        self.breadcrumb=button('Inicio  │  Inicio',self.section_menu);self.breadcrumb.setStyleSheet('border:0; background:transparent; text-align:left; padding:0;');self.breadcrumb.setToolTip('Elegir una vista de esta sección'); header.addWidget(self.breadcrumb,1)
+        self.breadcrumb=button('Inicio',self.section_menu);self.breadcrumb.setObjectName('breadcrumb');self.breadcrumb.setToolTip('Elegir una vista de esta sección'); header.addWidget(self.breadcrumb,1)
         self.breadcrumb.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
         self.orb_btn=button('Orbe voz',self.toggle_desktop_orb,'wave')
         self.orb_btn.setObjectName('orbBtn'); self.orb_btn.setCheckable(True); self.orb_btn.setChecked(True)
@@ -198,33 +214,42 @@ class GUIManager(QMainWindow):
         self.present_button=button('Modo presentación · F11',self.toggle_presentation,'screen'); header.addWidget(self.present_button)
         self.command_input=QLineEdit(); self.command_input.setPlaceholderText('Buscar comando  Ctrl + K'); self.command_input.setFixedWidth(190)
         self.command_input.returnPressed.connect(self.command_from_header); header.addWidget(self.command_input)
+        self.command_input.hide();self.present_button.hide()
         self.lock_header_btn=button('',self.lock_session,'lock'); self.lock_header_btn.setObjectName('lockBtn'); self.lock_header_btn.setFixedWidth(30); self.lock_header_btn.setToolTip('Bloquear sesión'); header.addWidget(self.lock_header_btn)
         self.notice_button=button('',self.show_notices,'list');self.notice_button.setObjectName('compact');self.notice_button.setFixedWidth(30);self.notice_button.setToolTip('Ver avisos recientes');header.addWidget(self.notice_button)
         self.window_controls={}
         for action,callback in [('minimize',self.animate_minimize),('maximize',self.toggle_maximize),('close',self.close)]:
             w=WindowControl(action,callback);self.window_controls[action]=w;header.addWidget(w)
+            w.setVisible(not self.native_titlebar)
         shell.addWidget(self.header)
         self.header.installEventFilter(self)
         self.presentation_shortcut=QShortcut(QKeySequence('F11'),self); self.presentation_shortcut.activated.connect(self.toggle_presentation)
-        self.command_shortcut=QShortcut(QKeySequence('Ctrl+K'),self); self.command_shortcut.activated.connect(self.command_input.setFocus)
+        self.command_shortcut=QShortcut(QKeySequence('Ctrl+K'),self); self.command_shortcut.activated.connect(self.focus_command)
         self.pages=QStackedWidget(); shell.addWidget(self.pages,1); self.page_widgets={}
-        self.root=QWidget(); self.root.setObjectName('root'); home=QHBoxLayout(self.root); home.setContentsMargins(50,46,50,44); home.setSpacing(18)
+        self.root=QWidget(); self.root.setObjectName('root'); home=QHBoxLayout(self.root); home.setContentsMargins(28,18,12,12); home.setSpacing(22)
         self.home_chat=QWidget(); left=QVBoxLayout(self.home_chat); left.setContentsMargins(0,0,0,0); left.setSpacing(12); home.addWidget(self.home_chat,1)
         conversation=QHBoxLayout(); caption=label('CONVERSACIÓN ACTIVA','caption');caption.setWordWrap(False);caption.setStyleSheet('font-size:9px; color:#9196A5; letter-spacing:1px;');conversation.addWidget(caption)
-        self.model_badge=button('',lambda:self.navigate('ia')); self.model_badge.setObjectName('compact');self.model_badge.setFixedHeight(26); conversation.addWidget(self.model_badge); conversation.addStretch()
+        self.model_badge=button('',self.model_menu); self.model_badge.setObjectName('compact');self.model_badge.setFixedHeight(28);self.model_badge.setAccessibleName('Seleccionar proveedor y modelo'); conversation.addWidget(self.model_badge); conversation.addStretch()
         self.conversation_caption=caption
-        self.summary_title=label('● Listo','badge');self.summary_title.setWordWrap(False); conversation.addWidget(self.summary_title); left.addLayout(conversation)
+        self.summary_title=label('● Listo','badge');self.summary_title.setWordWrap(False);header.insertWidget(3,self.model_badge);header.insertWidget(4,self.summary_title)
+        caption.hide()
+        self.greeting=label('Hola, soy VICTOR','heroGreeting');left.addWidget(self.greeting)
+        self.greeting_subtitle=label('¿En qué puedo ayudarte hoy?','heroSubtitle');left.addWidget(self.greeting_subtitle)
+        from .home_components import HeroSurface,ShortcutTile,prompt_button,ActivityFeed
+        greeting_panel=HeroSurface();greeting_box=QVBoxLayout(greeting_panel);greeting_box.setContentsMargins(0,18,0,10);greeting_box.setSpacing(8)
+        greeting_box.addWidget(self.greeting);greeting_box.addWidget(self.greeting_subtitle);left.insertWidget(0,greeting_panel)
         self.hero_title=self.summary_title; self.summary_description=label(''); self.summary_description.hide()
         self.status_dot=QLabel(); self.status_dot.hide()
-        frame=QFrame(); frame.setObjectName('chatFrame'); fl=QVBoxLayout(frame); fl.setContentsMargins(16,18,16,18)
+        frame=QFrame(); frame.setObjectName('chatFrame'); fl=QVBoxLayout(frame); fl.setContentsMargins(0,6,0,6)
         self.chat_scroll=QScrollArea(); self.chat_scroll.setWidgetResizable(True); self.chat_body=QWidget(); self.chat_layout=QVBoxLayout(self.chat_body)
         self.chat_layout.setContentsMargins(4,0,4,0); self.chat_layout.setSpacing(18); self.chat_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.chat_scroll.setWidget(self.chat_body); fl.addWidget(self.chat_scroll); left.addWidget(frame,1)
         self.quick=QGridLayout(); self.quick.setSpacing(9); self.quick_buttons=[]
-        for i,(title,glyph,callback) in enumerate([('Ver pantalla','screen',lambda:self.send('¿Qué hay en mi pantalla?')),('Navegar','globe',lambda:self.run_tool('open_url',{'url':'https://www.google.com'})),
+        for i,(title,glyph,callback) in enumerate([('Analizar pantalla','screen',lambda:self.send('¿Qué hay en mi pantalla?')),
             ('Abrir aplicación','grid',lambda:self.navigate('windows')),('Generar imagen','image',lambda:self.images.request(''))]):
-            w=button(title,callback,glyph); w.setMinimumHeight(30);w.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Fixed); self.quick_buttons.append(w); self.quick.addWidget(w,0,i); self.quick.setColumnStretch(i,1)
-        left.addLayout(self.quick)
+            w=ShortcutTile(title,{'screen':'Ver lo que hay en tu pantalla','grid':'Ejecutar programas','image':'Crear imágenes con IA'}[glyph],glyph,callback); self.quick_buttons.append(w); self.quick.addWidget(w,0,i); self.quick.setColumnStretch(i,1)
+        self.hero_prompt=prompt_button(lambda:self.entry.setFocus());left.insertWidget(1,self.hero_prompt);left.insertLayout(2,self.quick)
+        for w in self.quick_buttons:w.setObjectName('quickAction')
         self.composer_frame=QFrame(); self.composer_frame.setObjectName('composer'); composer=QHBoxLayout(self.composer_frame); composer.setContentsMargins(9,9,9,9); composer.setSpacing(9)
         self.entry=Composer(); self.entry.setPlaceholderText('Escribe un mensaje a VICTOR…'); self.entry.setFixedHeight(36); self.entry.submitted.connect(self.send)
         composer.addWidget(self.entry,1); self.mic=button('',self.toggle_mic,'mic'); self.mic.setObjectName('mic'); self.mic.setFixedSize(46,36)
@@ -236,27 +261,42 @@ class GUIManager(QMainWindow):
         self.home_side=QWidget();self.home_side_layout=QVBoxLayout(self.home_side);self.home_side_layout.setContentsMargins(0,0,0,0);self.home_side_layout.setSpacing(12)
         from PySide6.QtWidgets import QLayout
         self.home_side_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
-        self.home_side_scroll=QScrollArea();self.home_side_scroll.setWidgetResizable(True);self.home_side_scroll.setFixedWidth(292)
+        self.home_side_scroll=QScrollArea();self.home_side_scroll.setWidgetResizable(True);self.home_side_scroll.setFixedWidth(340)
         self.home_side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.home_side_scroll.setWidget(self.home_side);home.addWidget(self.home_side_scroll)
-        metric,ml=card('Rendimiento');ml.setContentsMargins(14,14,14,14);ml.setSpacing(8); row=QHBoxLayout(); row.setSpacing(4)
+        metric,ml=card('Estado del sistema');ml.setContentsMargins(14,14,14,14);ml.setSpacing(8); row=QHBoxLayout(); row.setSpacing(4)
         self.dials={}; self.metric_values={}; self.metric_cards=[]
-        for key,name,color in [('cpu','CPU','#83AFFF'),('ram','RAM','#B3A0E9'),('network','Red','#68CCA4')]:
+        for key,name,color in [('cpu','CPU','#15DBC5'),('ram','RAM','#A66BFF'),('network','Red','#9271EC')]:
             dial=DashboardDial(name,color); self.dials[key]=dial; row.addWidget(dial); self.metric_values[key]=QLabel('—')
         self.metric_values['state']=QLabel('Listo'); ml.addLayout(row); self.home_side_layout.addWidget(metric)
-        event,el=card('Próximo evento');el.setContentsMargins(14,14,14,14);el.setSpacing(10);event.setMinimumHeight(136)
+        from victor.gui.service_cards import ElidedLabel
+        self.system_details={}
+        for key,title in [('model','Modelo actual'),('voice','Modo de voz'),('uptime','Tiempo activo')]:
+            detail=QHBoxLayout();detail.addWidget(label(title,'caption'))
+            value=ElidedLabel('—');value.setObjectName('caption');self.system_details[key]=value;detail.addWidget(value,1);ml.addLayout(detail)
+        event,el=card('Próximo evento');el.setContentsMargins(14,14,14,14);el.setSpacing(10);event.setMinimumHeight(110)
         event_title=el.takeAt(0).widget();event_row=QHBoxLayout();event_row.addWidget(event_title,1)
         agenda=button('Ver agenda →',lambda:self.navigate('google'));agenda.setObjectName('compact');event_row.addWidget(agenda);el.addLayout(event_row)
         self.proactive=label('Consulta tu calendario para ver el próximo evento.'); self.proactive.setObjectName('proactive'); el.addWidget(self.proactive);self.home_side_layout.addWidget(event)
-        activity,al=card('Actividad reciente'); self.activity=label('Memoria local disponible.\nHistorial guardado automáticamente.'); al.addWidget(self.activity); self.home_side_layout.addWidget(activity)
+        activity,al=card('');activity_header=QHBoxLayout();activity_header.addWidget(label('Actividad reciente','cardTitle'),1)
+        recent=button('Ver todo',lambda:self.navigate('diagnostics'));recent.setObjectName('compact');activity_header.addWidget(recent);al.addLayout(activity_header)
+        self.activity=ActivityFeed('Tus acciones aparecerán aquí.'); al.addWidget(self.activity); self.home_side_layout.addWidget(activity)
         from victor.gui.whatsapp_panel import WhatsAppRecent
         self.whatsapp_recent=WhatsAppRecent(self);self.home_side_layout.addWidget(self.whatsapp_recent);self.home_side_layout.addStretch()
         self.page_widgets['home']=self.root; self.pages.addWidget(self.root)
         self.voice_panel=VoicePanel(self); self.page_widgets['voice']=self.voice_panel; self.pages.addWidget(self.voice_panel)
         self.build_drawer()
+        self.home_details=True
+        self.playback_dock=QFrame();self.playback_dock.setObjectName('playbackDock')
+        self.playback_layout=QHBoxLayout(self.playback_dock);self.playback_layout.setContentsMargins(22,6,22,14);self.playback_layout.setSpacing(12)
+        self.playback_layout.addWidget(self.composer_frame,1)
+        self.footer_status=label('Listo para ayudarte','caption');self.playback_layout.addWidget(self.footer_status,1);self.footer_status.hide()
+        self.spotify_empty=button('Spotify · conectar o abrir',lambda:self.navigate('spotify'),'play');self.spotify_empty.setObjectName('compact');self.playback_layout.addWidget(self.spotify_empty)
+        shell.addWidget(self.playback_dock)
         self.error_label=TransientNotice(); self.error_label.setStyleSheet('color:#F28F95; padding:6px 28px;'); shell.addWidget(self.error_label)
         self.connection_label=label('Sin verificar'); self.connection_label.hide()
         self.grip=QSizeGrip(self);self.grip.resize(14,14)
         self.navigate('home'); self.arrange_metrics()
+        self.refresh_profile_title()
         from PySide6.QtWidgets import QCompleter
         self.command_map={w.title.text().lower():key for key,w in self.page_widgets.items() if hasattr(w,'title')}
         self.command_map.update({'inicio':'home','voz':'voice','historial':'history','memoria':'memory'})
@@ -269,6 +309,8 @@ class GUIManager(QMainWindow):
         from victor.gui.agents import AgentPage
         self.agent_pages={key:AgentPage(self,key) for key in ('codex','claude')}
         for key,page in self.agent_pages.items():self.page_widgets[key]=page;self.pages.addWidget(page)
+        from victor.gui.premium import connections_page
+        self.page_widgets['connections']=connections_page(self);self.pages.addWidget(self.page_widgets['connections'])
         self.drawer=self.sidebar; self.tabs=self.pages
         self.groups={
             'Herramientas':[('windows','Windows'),('files','Archivos'),('vision','Pantalla y visión'),('internet','Internet')],
@@ -278,16 +320,35 @@ class GUIManager(QMainWindow):
             'Ajustes':[('ia','Proveedores'),('voice_settings','Voz'),('general','Generales'),('personality','Personalidad'),('ollama','Ollama'),('vision_settings','Visión')],
         }
         from PySide6.QtWidgets import QButtonGroup
-        self.section_tabs={}
+        self.section_tabs={};self.section_selectors={}
         for group,items in self.groups.items():
             destinations=list(items)+([('mail','Correo')] if group=='Conexiones' else [])
             for key,_ in destinations:
                 buttons={};exclusive=QButtonGroup(self.page_widgets[key]);exclusive.setExclusive(True)
                 for dest,text in items:
                     b=button(text,lambda checked=False,d=dest:self.navigate(d));b.setObjectName('compact');b.setCheckable(True)
+                    if group=='Conexiones':
+                        from PySide6.QtCore import QSize
+                        from PySide6.QtGui import QIcon
+                        from pathlib import Path
+                        b.setObjectName('serviceTab');b.setMinimumHeight(40)
+                        b.setIcon(QIcon(str(Path(__file__).parent/'assets'/(dest+'.svg'))));b.setIconSize(QSize(22,22))
                     exclusive.addButton(b);buttons[dest]=b
                 self.section_tabs[key]=buttons
-                self.page_widgets[key].content.insertWidget(2,ResponsiveButtons(buttons.values(),columns=len(items),cell_width=145))
+                if group in ('Conexiones','Ajustes','Herramientas'):
+                    row=QWidget();box=QHBoxLayout(row);box.setContentsMargins(0,0,0,0)
+                    select=QComboBox();select.setAccessibleName('Vista de '+group)
+                    for dest,text in items:select.addItem(text,dest)
+                    select.currentIndexChanged.connect(lambda index,w=select:self.navigate(w.itemData(index)))
+                    self.section_selectors[key]=select
+                    if group=='Conexiones':
+                        select.setParent(row);select.hide();box.addWidget(ResponsiveButtons(buttons.values(),columns=5,cell_width=125),1)
+                    else:box.addWidget(select)
+                    if group=='Ajustes':
+                        row.setMaximumWidth(170);self.page_widgets[key].heading_row.insertWidget(1,row)
+                    else:
+                        box.addStretch();self.page_widgets[key].content.insertWidget(2,row)
+                else:self.page_widgets[key].content.insertWidget(2,ResponsiveButtons(buttons.values(),columns=len(items),cell_width=145))
         # Estos controles ejecutan consultas: no son pestañas con un estado persistente.
         for key,actions in [('windows',[('Información del equipo',lambda:self.sections.task('get_system_info',{},self.sections.windows_output)),('Diagnóstico',self.sections.diagnostic.setFocus)])]:
             self.page_widgets[key].content.insertWidget(3,ResponsiveButtons([button(text,callback) for text,callback in actions],columns=len(actions),cell_width=150))
@@ -296,45 +357,134 @@ class GUIManager(QMainWindow):
         if key not in self.page_widgets: return
         self.current_page=key
         self.pages.setCurrentWidget(self.page_widgets[key]); self.voice_view=key=='voice'
-        owners={'claude':'codex','files':'windows','vision':'windows','internet':'windows','google':'spotify','whatsapp':'spotify','telegram':'spotify','remote':'spotify','mail':'spotify',
+        owners={'claude':'codex','files':'home','vision':'home','internet':'home','windows':'home','spotify':'connections','google':'connections','whatsapp':'connections','telegram':'connections','remote':'connections','mail':'connections',
                 'diagnostics':'security','voice_settings':'ia','general':'ia','personality':'ia','ollama':'ia','vision_settings':'ia'}
         owner=owners.get(key,key)
-        for k,b in self.nav_buttons.items(): b.setChecked(k==owner)
+        from .premium_theme import tokens
+        colors=tokens(self.config.get('theme'))
+        for k,b in self.nav_buttons.items():
+            b.setChecked(k==owner);b.setIcon(icon(b.property('glyphName'),colors['on_brand'] if k==owner else colors['accent'],size=25))
         selected='google' if key=='mail' else key
         for buttons in self.section_tabs.values():
             for destination,widget in buttons.items():widget.setChecked(destination==selected)
+        if key in self.section_selectors:
+            selector=self.section_selectors[key];selector.blockSignals(True);selector.setCurrentIndex(selector.findData(selected));selector.blockSignals(False)
+        if hasattr(self,'playback_dock'):
+            self.composer_frame.setVisible(key=='home');self.footer_status.setVisible(key!='home')
         if hasattr(self,'voice_panel'):self.voice_panel.sync_settings()
-        names={'codex':'Codex','claude':'Claude Code','home':'Inicio','voice':'Voz','windows':'Windows','files':'Archivos y carpetas','vision':'Pantalla y visión','internet':'Internet',
+        names={'connections':'Conexiones','codex':'Codex','claude':'Claude Code','home':'Inicio','voice':'Voz','windows':'Windows','files':'Archivos y carpetas','vision':'Pantalla y visión','internet':'Internet',
                'memory':'Memoria','history':'Historial','spotify':'Spotify','google':'Google','whatsapp':'WhatsApp','telegram':'Telegram','remote':'Control remoto · PC',
                'security':'Seguridad','diagnostics':'Diagnóstico','ia':'Inteligencia artificial','voice_settings':'Voz','general':'Preferencias',
                'personality':'Personalidad','ollama':'Ollama','vision_settings':'Visión','mail':'Enviar correo'}
-        self.breadcrumb.setText(self.nav_labels.get(owner,'Inicio')+'  │  '+names[key])
+        self.breadcrumb.setText(names[key])
         if key=='history': self.refresh_history()
         if key=='memory': self.refresh_memories()
+        if key=='google' and hasattr(self,'quick_google'):self.quick_google.bridge.refresh()
+        if key in ('voice','connections') and hasattr(self,'quick_sections_bridge'):self.quick_sections_bridge.refresh()
+        self.arrange_metrics()
+        if hasattr(self,'desktop_bridge'):self.desktop_bridge.select_page(key)
 
     def arrange_metrics(self):
         if not hasattr(self,'home_side'): return
         narrow=self.width()<1000
-        self.home_side.setVisible(not narrow and not self.presentation)
-        self.home_side_scroll.setVisible(not narrow and not self.presentation)
-        self.sidebar.setFixedWidth(64 if narrow else 220)
+        details=self.width()>=1250 and not self.presentation and getattr(self,'home_details',False)
+        self.home_side.setVisible(details)
+        self.home_side_scroll.setVisible(details)
+        self.sidebar.setFixedWidth(60 if narrow else 244 if self.width()>=1500 else 220)
+        self.home_side_scroll.setFixedWidth(340 if self.width()>=1500 else 292)
+        self.sidebar_search.setVisible(not narrow)
         self.brand_caption.setVisible(not narrow)
         self.brand_text.setVisible(not narrow)
         self.sidebar_connection.setVisible(not narrow)
         for key,w in self.nav_buttons.items(): w.setText('' if narrow else 'Agentes de\nprogramación' if key=='codex' else self.nav_labels[key]); w.setToolTip(self.nav_labels[key])
         for heading in self.nav_headers:heading.setVisible(not narrow)
-        if hasattr(self,'lock_nav'):self.lock_nav.setText('' if narrow else 'Bloquear app')
-        self.root.layout().setContentsMargins(16 if narrow else 50,24 if narrow else 46,16 if narrow else 50,20 if narrow else 44)
-        for column in range(4): self.quick.setColumnStretch(column,1 if not narrow or column<2 else 0)
-        for i,w in enumerate(self.quick_buttons): self.quick.addWidget(w,i//(2 if narrow else 4),i%(2 if narrow else 4))
+        if hasattr(self,'lock_nav'):self.lock_nav.setText('' if narrow else getattr(self,'account_name','Mi cuenta')+('\nCuenta personal' if self.height()>=650 else ''))
+        self.root.layout().setContentsMargins(16 if narrow else 28,14,12,8)
+        quick_columns=2 if narrow else 3
+        for column in range(4): self.quick.setColumnStretch(column,1 if column<quick_columns else 0)
+        for i,w in enumerate(self.quick_buttons): self.quick.addWidget(w,i//quick_columns,i%quick_columns)
+        short=self.height()<620
+        self.greeting_subtitle.setVisible(not short)
+        self.hero_prompt.setVisible(not short and self.width()>=1100)
+        for w in self.quick_buttons:w.setVisible(not short)
         compact=self.width()<700
-        self.conversation_caption.setVisible(not compact)
+        self.conversation_caption.hide()
         self.send_button.setText('' if compact else 'Enviar');self.send_button.setFixedWidth(40 if compact else 90);self.send_button.setToolTip('Enviar')
         self.mic.setFixedWidth(36 if compact else 46)
-        self.command_input.setVisible(self.width()>=800); self.present_button.setVisible(self.width()>=650)
-        if hasattr(self,'orb_btn'):self.orb_btn.setVisible(self.width()>=750)
+        self.present_button.hide()
+        if hasattr(self,'orb_btn'):self.orb_btn.setVisible(self.width()>=850)
         if hasattr(self,'lock_header_btn'):self.lock_header_btn.setVisible(self.width()>=600)
         self.stop_button.setText('' if compact else 'Detener');self.stop_button.setToolTip('Detener')
+        self.model_badge.setVisible(self.width()>=650);self.model_badge.setMaximumWidth(235)
+        self.breadcrumb.setVisible(self.width()>=520)
+        if hasattr(self,'player'):
+            in_side=details and self.current_page=='home'
+            destination=self.home_side if in_side else self.playback_dock
+            target=self.home_side_layout if in_side else self.playback_layout
+            if self.player.parentWidget() is not destination:
+                self.player.setParent(destination);target.addWidget(self.player)
+                self.spotify_empty.setParent(destination);target.addWidget(self.spotify_empty)
+            self.player.set_sidebar_mode(in_side)
+            self.player.setMaximumWidth(self.home_side_scroll.width() if in_side else 330 if self.width()>=900 else 240)
+            show_player=bool(self.player.state) and not self.player.dismissed and (not self.player.paused_since or time.monotonic()-self.player.paused_since<=300) and not compact
+            self.player.setVisible(show_player)
+            self.spotify_empty.setVisible(not self.player.isVisible() and not compact)
+            if in_side:
+                if self.composer_frame.parentWidget() is not self.home_chat:self.home_chat.layout().addWidget(self.composer_frame)
+            elif self.composer_frame.parentWidget() is not self.playback_dock:self.playback_layout.insertWidget(0,self.composer_frame,1)
+            self.playback_dock.setVisible(not in_side and (self.current_page=='home' or show_player))
+            self.whatsapp_recent.setVisible(bool(self.whatsapp_recent.rows))
+            self.composer_frame.setVisible(self.current_page=='home')
+        if hasattr(self,'quick_home'):
+            self.root.hide();self.composer_frame.hide()
+            if self.current_page=='home':self.playback_dock.hide()
+            self.quick_home.bridge.refresh()
+
+    def refresh_profile_title(self):
+        name=self.auth.username() if self.auth.authenticated else ''
+        if '@' in name:name=name.split('@',1)[0]
+        name=name.strip()[:40]
+        self.account_name=name or 'Mi cuenta'
+        hour=datetime.now().hour
+        greeting='Buenos días' if hour<12 else 'Buenas tardes' if hour<19 else 'Buenas noches'
+        self.greeting.setText(greeting+(', '+name if name else ''))
+        self.lock_nav.setToolTip(self.account_name+' · Cuenta, cerrar sesión y cambiar de cuenta')
+
+    def account_menu(self):
+        from PySide6.QtWidgets import QMenu
+        menu=QMenu(self)
+        menu.addAction('Mi cuenta y preferencias',lambda:self.navigate('general'))
+        menu.addAction('Bloquear aplicación',self.lock_session)
+        menu.addSeparator()
+        menu.addAction('Cerrar sesión y cambiar de cuenta' if getattr(self.auth,'cloud',False) else 'Cerrar sesión',self.logout_account)
+        menu.exec(self.lock_nav.mapToGlobal(self.lock_nav.rect().topLeft()))
+
+    def model_menu(self):
+        from PySide6.QtWidgets import QMenu
+        menu=QMenu(self)
+        for provider,model in self.config.get('models').items():
+            action=menu.addAction(provider+' · '+model);action.setCheckable(True)
+            action.setChecked(provider==self.config.get('provider'))
+            def choose(checked=False,p=provider):
+                self.settings.fields['provider'].setCurrentText(p);self.settings.save(('provider',))
+            action.triggered.connect(choose)
+        menu.addSeparator();menu.addAction('Configurar proveedores y modelos',lambda:self.navigate('ia'))
+        menu.exec(self.model_badge.mapToGlobal(self.model_badge.rect().bottomLeft()))
+
+    def focus_command(self):
+        self.command_input.show();self.command_input.setFocus()
+
+    def toggle_home_details(self):
+        self.home_details=not self.home_details;self.arrange_metrics()
+
+    def record_activity(self,name,ok):
+        entry=friendly_name(name)+' · '+('Hecho' if ok else 'Falló')
+        if self.recent_activity and self.recent_activity[0][0]==entry and time.monotonic()-self.recent_activity[0][1]<1:return
+        self.recent_activity.insert(0,(entry,time.monotonic(),datetime.now().strftime('%H:%M')))
+        del self.recent_activity[4:]
+        self.activity.setText('\n\n'.join(item+'  ·  '+stamp for item,_,stamp in self.recent_activity))
+        if hasattr(self,'quick_home'):self.quick_home.bridge.refresh()
+        if hasattr(self,'quick_ai'):self.quick_ai.bridge.refresh()
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
@@ -362,7 +512,8 @@ class GUIManager(QMainWindow):
     def show_voice(self,enabled): self.navigate('voice' if enabled else 'home')
 
     def on_login_success(self):
-        if not self.auth.authenticated:return
+        if not self.auth.authenticated or self.switch_account_requested:return
+        self.refresh_profile_title()
         self.window_stack.setCurrentWidget(self.main_app_widget)
         self.arrange_metrics()
         self._start_authenticated()
@@ -375,9 +526,23 @@ class GUIManager(QMainWindow):
         self.voice_restart_timer.stop();self.stop()
         self.telegram.stop();self.local_remote.stop()
         self.sections.whatsapp_embed.stop();self.sections.spotify_embed.stop()
+        self.spotify_web.stop()
+        for page in self.agent_pages.values():page.backend.stop()
         self.desktop_orb.reset();self.desktop_orb.hide()
         self.login_overlay.refresh_mode()
         self.window_stack.setCurrentWidget(self.login_overlay)
+
+    def logout_account(self):
+        if self.closing or self.switch_account_requested:return
+        # A fresh process is intentional: no old widgets, DB handles, browser
+        # profiles or delayed worker results may be reused by the next account.
+        self.switch_account_requested=True
+        try:self.auth.logout()
+        except Exception:
+            logging.getLogger('victor.gui').warning('Local logout completed; remote revocation not confirmed')
+        self.lock_session()
+        self.login_overlay.setEnabled(False)
+        self.close()
 
     def toggle_desktop_orb(self):
         if not self.auth.authenticated:return
@@ -417,17 +582,21 @@ class GUIManager(QMainWindow):
     def section_menu(self):
         from PySide6.QtWidgets import QMenu
         menu=QMenu(self)
+        menu.addAction('Buscar comando · Ctrl+K',self.focus_command)
+        menu.addAction('Panel de actividad y rendimiento',self.toggle_home_details)
+        menu.addAction('Modo presentación · F11',self.toggle_presentation)
+        menu.addSeparator()
         for group,items in self.groups.items():
             sub=menu.addMenu(group)
             for key,text in items:sub.addAction(text,lambda k=key:self.navigate(k))
         menu.exec(self.breadcrumb.mapToGlobal(self.breadcrumb.rect().bottomLeft()))
 
     def run_tool(self,name,args):
-        if self.closing or not self.auth.authenticated: return
+        if self.closing or self.update_required or not self.auth.authenticated: return
         if not self.tool_worker.submit(name,args): self.error_label.setText('Hay demasiadas tareas pendientes. Espera o detén la operación.')
 
     def spotify_command(self,name,args):
-        if self.closing or not self.auth.authenticated: return False
+        if self.closing or self.update_required or not self.auth.authenticated: return False
         accepted=self.spotify_controls.submit(name,args,coalesce=name=='spotify_volume')
         if not accepted: self.error_label.setText('La cola de Spotify está llena. Espera antes de volver a pulsar.')
         return accepted
@@ -526,7 +695,7 @@ class GUIManager(QMainWindow):
             self.error_label.setText("Añade tu clave en Ajustes → Inteligencia artificial o selecciona Ollama. Los comandos locales funcionan sin claves.")
         elif self.error_label.text().startswith("Añade tu clave en Ajustes"):
             self.error_label.clear()
-        self.setStyleSheet(__import__("victor.gui.theme", fromlist=["theme_style"]).theme_style(self.config.get("theme")))
+        self.theme_manager.apply(self.config.get('theme'))
         from victor.gui.theme import is_light
         light=is_light(self.config.get('theme'))
         self.sections.spotify_embed.apply_theme()
@@ -536,22 +705,29 @@ class GUIManager(QMainWindow):
         for bubble in self.chat_body.findChildren(Bubble):bubble.apply_theme(light)
         for dial in self.dials.values():dial.setProperty('light',light);dial.update()
         self.model_badge.setText((self.config.get('account_models').get(provider) or 'Conecta tu cuenta' if account_mode else self.config.get('models')[provider])+' · '+provider)
+        self.system_details['model'].setText(self.model_badge.text())
+        self.system_details['voice'].setText({'manual':'Manual','push-to-talk':'Pulsar para hablar','continua':'Continua'}.get(self.config.get('voice_mode'),'Manual'))
         if hasattr(self.settings,'account_panels'):
             for panel in self.settings.account_panels.values():panel.refresh()
-            self.settings.model_stack.setVisible(not account_mode)
-            for key in ('temperature','max_tokens'):self.settings.fields[key].setEnabled(not account_mode)
+            self.settings.select_provider(self.settings.fields['provider'].currentText())
         self.sidebar_connection.setText('● '+self.connection_label.text())
         self.sections.folder_notice.setText('\n'.join(self.config.get('allowed_folders')))
         from victor.gui.widgets import brand_icon
-        for provider,widget in self.settings.provider_buttons.items():widget.setIcon(brand_icon(provider,light))
+        self.model_badge.setIcon(brand_icon(provider,light,size=18))
+        for provider,widget in self.settings.provider_buttons.items():
+            if hasattr(widget,'mark'):widget.mark.setPixmap(brand_icon(provider,light,size=32).pixmap(32,32))
+            else:widget.setIcon(brand_icon(provider,light))
         self.settings.refresh_api_keys()
         self.voice_panel.sync_settings()
+        if hasattr(self,'quick_home'):self.quick_home.bridge.refresh()
+        if hasattr(self,'quick_ai'):self.quick_ai.bridge.refresh()
 
     def append_message(self, role, text):
         container = MessageRow(role, text)
         from victor.gui.theme import is_light
         container.bubble.apply_theme(is_light(self.config.get('theme')))
         self.chat_layout.addWidget(container)
+        if hasattr(self,'quick_home'):self.quick_home.bridge.messages.add(container.bubble,text)
         self.scroll_bottom()
         return container.bubble
 
@@ -633,7 +809,7 @@ class GUIManager(QMainWindow):
         self.auth_thread.start()
 
     def send(self, text=None, direct_tool=None, origin=None, voice=False):
-        if not self.auth.authenticated:return False
+        if self.update_required or not self.auth.authenticated:return False
         if self.closing or self.core.busy.is_set() or self.images.busy or self.images.pending:
             return
         if isinstance(text, bool) or text is None:
@@ -732,6 +908,7 @@ class GUIManager(QMainWindow):
         self.start_mic()
 
     def start_mic(self):
+        if self.update_required:return
         if self.core.busy.is_set():
             return
         if self.config.get('voice_backend') == 'whisper' and (not self.maintenance.ready or self.maintenance.checked_name != self.config.get('whisper_model')):
@@ -778,6 +955,7 @@ class GUIManager(QMainWindow):
         if self.core.busy.is_set():
             return
         self.conversation_id = conversation_id
+        if hasattr(self,'quick_home'):self.quick_home.bridge.messages.reset()
         while self.chat_layout.count():
             item = self.chat_layout.takeAt(0)
             if item.widget():
@@ -816,19 +994,28 @@ class GUIManager(QMainWindow):
             self.new_conversation()
 
     def poll(self):
-        try:
-            for _ in range(250):
-                try:
-                    kind, payload = self.events.get_nowait()
-                except queue.Empty:
-                    break
+        for _ in range(250):
+            try:
+                kind, payload = self.events.get_nowait()
+            except queue.Empty:
+                break
+            try:
                 self.handle_event(kind, payload)
-        except Exception:
-            logging.getLogger("victor.gui").exception("Qt event failed")
-            self.error_label.setText("No se pudo actualizar la interfaz. Consulta el registro local.")
+            except Exception:
+                logging.getLogger("victor.gui").exception("Qt event failed: %s", kind)
         if self.closing:
-            threads = [self.core.thread, self.voice_input.thread, self.voice_output.thread, self.metrics.thread, self.telegram.thread, self.auth_thread, self.local_remote.thread, self.local_remote.capture_thread, self.spotify_poller.thread, self.spotify_poller.art_thread, self.tool_worker.thread, self.spotify_controls.thread, self.spotify_web.thread]
-            if not any(t and t.is_alive() for t in threads) and not (self.images.thread and self.images.thread.is_alive()) and not any(page.backend.running() for page in self.agent_pages.values()) and not self.maintenance.running() and not self.sections.spotify_embed.running() and not self.sections.whatsapp_embed.running():
+            try:
+                threads = [self.core.thread, self.voice_input.thread, self.voice_output.thread, self.metrics.thread, self.telegram.thread, self.auth_thread, self.local_remote.thread, self.local_remote.capture_thread, self.spotify_poller.thread, self.spotify_poller.art_thread, self.tool_worker.thread, self.spotify_controls.thread, self.spotify_web.thread,getattr(self.auth,'logout_thread',None)]
+                if not any(t and t.is_alive() for t in threads) and not (self.images.thread and self.images.thread.is_alive()) and not any(page.backend.running() for page in self.agent_pages.values()) and not self.maintenance.running() and not self.sections.spotify_embed.running() and not self.sections.whatsapp_embed.running():
+                    self.closed_cleanly = True
+                    self.close()
+            except Exception:
+                logging.getLogger("victor.gui").exception("shutdown check failed")
+                self.closed_cleanly = True
+                self.close()
+                return
+            if self.close_deadline is not None and time.monotonic() > self.close_deadline:
+                logging.getLogger("victor.gui").warning("shutdown deadline reached; exiting with daemon workers")
                 self.closed_cleanly = True
                 self.close()
 
@@ -842,6 +1029,8 @@ class GUIManager(QMainWindow):
 
     def set_state(self,state):
         self.summary_title.setText('● '+state)
+        if self.summary_title.property('stateName')!=state:
+            self.summary_title.setProperty('stateName',state);style=self.summary_title.style();style.unpolish(self.summary_title);style.polish(self.summary_title)
         self.summary_title.setStyleSheet(state_style(state))
         self.metric_values['state'].setText(state)
         self.voice_panel.set_state(state)
@@ -875,6 +1064,9 @@ class GUIManager(QMainWindow):
         turn=self.spotify_turn
         if not turn or not state:return
         expected=turn.get('expected')
+        # A confirmed requested song is a conversation snapshot, not a live player.
+        if not expected and turn.get('track_id') and state.get('id')!=turn['track_id']:
+            return
         if expected and state.get('id')!=expected:
             if state.get('art_url')==turn['state'].get('art_url') and state.get('art'):
                 turn['state']['art']=state['art']
@@ -883,6 +1075,7 @@ class GUIManager(QMainWindow):
             else:return
         else:
             turn['state']=dict(state)
+            if not turn.get('track_id') and state.get('id'):turn['track_id']=state['id']
             if expected:turn['expected']=None
         self.voice_panel.show_music(turn['state'])
         if self.current_bubble:self.current_bubble.show_music(turn['state'])
@@ -897,10 +1090,27 @@ class GUIManager(QMainWindow):
             self.voice_output.speak(phrase)
 
     def handle_event(self, kind, payload):
+        try:return self._handle_event(kind,payload)
+        finally:
+            if hasattr(self,'desktop_bridge') and hasattr(self.desktop_bridge,'sections') and kind in ('tool_result','panel_result'):
+                self.desktop_bridge.sections.tool_result=payload
+            if hasattr(self,'quick_home') and not self.closing:self.quick_home.bridge.observe(kind,payload)
+            if hasattr(self,'quick_ai') and not self.closing and kind in ('notice','error','connection'):self.quick_ai.bridge.refresh()
+            if hasattr(self,'quick_google') and not self.closing:self.quick_google.bridge.observe(kind,payload)
+            if hasattr(self,'quick_sections_bridge') and not self.closing:self.quick_sections_bridge.observe(kind,payload)
+
+    def _handle_event(self, kind, payload):
         if kind=='update_available':
             if not self.auth.authenticated or payload['version'] in self.notified_versions:return
             from .updates import UpdateDialog
-            self.notified_versions.add(payload['version']);self.update_dialog=UpdateDialog(self.updates,payload,self);self.update_dialog.show();return
+            from victor.updates import is_mandatory
+            self.notified_versions.add(payload['version'])
+            if is_mandatory(payload):
+                self.update_required=True
+                self.stop();self.voice_restart_timer.stop();self.telegram.stop();self.local_remote.stop()
+                for page in self.agent_pages.values():page.backend.stop()
+            self.update_dialog=UpdateDialog(self.updates,payload,self,mandatory=is_mandatory(payload),on_install=self.close)
+            self.update_dialog.show();return
         if kind=='update_progress':
             if self.update_dialog:self.update_dialog.progress.setValue(payload)
             return
@@ -943,11 +1153,12 @@ class GUIManager(QMainWindow):
                 self.sections.spotify_state(self.player.state)
                 if not result.get('ok'):self.sections.spotify_embed.status.setText(result.get('error','Falló Spotify.'))
                 self.spotify_poller.refresh_event.set()
-            self.activity.setText(friendly_name(name)+' · '+('Ejecutada' if result.get('ok') else 'Falló'))
+            self.record_activity(name,result.get('ok'))
             self.refresh_history(); self.refresh_memories()
             self.set_state(self.activity_state())
             return
         if kind == 'tool_result':
+            self.record_activity(payload[0],payload[1].get('ok'))
             if payload[0] in {'spotify_play','spotify_item_play','spotify_playlist_play','spotify_next','spotify_previous','spotify_pause','spotify_resume','spotify_volume','spotify_seek'}:
                 self.spotify_ack=bool(payload[1].get('ok'))
             self.player.reconcile(*payload)
@@ -1039,6 +1250,8 @@ class GUIManager(QMainWindow):
                     dialog.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus, True)
             dialog.show()
         elif kind == "metrics":
+            elapsed=int(time.monotonic()-self.started_at)
+            self.system_details['uptime'].setText(str(elapsed//3600)+' h '+str(elapsed%3600//60)+' min')
             self.metric_values["cpu"].setText(f"{payload['cpu']:.0f}%")
             self.metric_values["ram"].setText(f"{payload['ram']:.0f}%")
             self.metric_values["network"].setText(f"{payload['network']/1024:.0f} KB/s")
@@ -1123,9 +1336,16 @@ class GUIManager(QMainWindow):
             self.wave.set_active(self.voice_input.running and self.isActiveWindow() and not self.isMinimized())
 
     def closeEvent(self, event):
+        desktop=getattr(self,'desktop_bridge',None)
+        if desktop and not desktop.shutdown_requested and not self.switch_account_requested and not self.closing:
+            # Native sections remain available during the staged migration.
+            # Closing their window returns to the Tauri shell; only its owner
+            # or an explicit logout shuts down the persistent engine.
+            event.ignore();self.hide();return
         if not self.closing and not self.closed_cleanly and hasattr(self,'window_transitions') and not self.window_transitions.close_visual_done and (self.isVisible() or self.window_transitions.running):
             event.ignore();self.window_transitions.start('close');return
         if self.closed_cleanly:
+            if hasattr(self,'quick_home'):self.quick_home.shutdown()
             if hasattr(self,'desktop_orb'):self.desktop_orb.close()
             self.poll_timer.stop()
             self.wave.set_active(False)
@@ -1135,6 +1355,7 @@ class GUIManager(QMainWindow):
             return
         event.ignore()
         if not self.closing:
+            self.close_deadline = time.monotonic() + 10
             if hasattr(self,'desktop_orb'):self.desktop_orb.close()
             self.maintenance.stop()
             self.images.shutdown()
@@ -1156,7 +1377,8 @@ class GUIManager(QMainWindow):
             self.spotify_poller.stop_event.set()
             self.voice_output.close()
             self.updates.stop()
-            threading.Thread(target=self.core.ai.close,name='victor-ai-close',daemon=True).start()
+            close_thread=threading.Thread(target=self.core.ai.close,name='victor-ai-close',daemon=True)
+            close_thread.start();close_thread.join(timeout=2.0)
             self.metrics.stop_event.set()
             self.entry.setEnabled(False)
             self.send_button.setEnabled(False)

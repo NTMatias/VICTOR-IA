@@ -126,12 +126,19 @@ class SecurityManager:
         protected = [Path(os.environ.get("WINDIR", "C:/Windows")),
                      Path(os.environ.get("PROGRAMFILES", "C:/Program Files")),
                      Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)")),
-                     Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")), self.config.data_dir,
+                     Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")), self.config.data_dir, self.config.root / 'data',
                      self.config.root / "victor", self.config.root / ".venv"]
         if path.name.lower() in (".env", ".env.example", "config.json", "main.py", "instalar.bat", "iniciar.bat"):
             raise VictorError("Archivo de configuración o programa protegido.")
         for blocked in protected:
             blocked = blocked.resolve()
+            # Only this account's workspace is usable inside private data. Other
+            # profiles, credentials and history remain protected even if a broad
+            # folder is explicitly added to allowed_folders.
+            if (getattr(self.config,'profile_scoped',False)
+                    and blocked in (self.config.data_dir.resolve(),(self.config.root/'data').resolve())
+                    and (self.config.data_dir/'workspace').resolve() in (path,*path.parents)):
+                continue
             if path == blocked or blocked in path.parents or path in blocked.parents:
                 raise VictorError("Ruta protegida. Elige una carpeta de trabajo.")
         if not any(path == root or root in path.parents for root in roots):

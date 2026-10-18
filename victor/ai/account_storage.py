@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from victor.credentials import CredentialStore
@@ -21,10 +22,13 @@ class AccountStorage:
         with self.lock, (self.directory/'chatgpt.lock').open('a+b') as handle:
             if handle.tell()==0:handle.write(b'0');handle.flush()
             event=cancel or threading.Event()
+            deadline=time.monotonic()+30
             while True:
                 check_cancel(event);handle.seek(0)
                 try:msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1);break
-                except OSError:event.wait(.1)
+                except OSError:
+                    if time.monotonic()>deadline:raise VictorError('Otra instancia de VICTOR tardó demasiado en liberar la sesión de ChatGPT.')
+                    event.wait(.1)
             try:yield
             finally:handle.seek(0);msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
 

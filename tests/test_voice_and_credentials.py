@@ -158,7 +158,7 @@ class SettingsGUI(unittest.TestCase):
                 from victor.config import DEFAULTS
                 self.assertEqual({'models' if k.startswith('model:') else k for k in app.settings.fields},set(DEFAULTS)-{'auth_methods','account_models','gemini_account_enabled','desktop_orb_position'})
                 self.assertEqual(set(app.settings.account_panels),{'OpenAI'})
-                self.assertIn('openai',[app.settings.fields['voice_backend'].itemText(i) for i in range(app.settings.fields['voice_backend'].count())])
+                self.assertIn('openai',[app.settings.fields['voice_backend'].itemData(i) for i in range(app.settings.fields['voice_backend'].count())])
                 app.settings.fields['voice_backend'].setCurrentText('openai')
                 app.settings.fields['openai_transcription_model'].setCurrentText('gpt-transcribe')
                 self.assertIn('Falta tu clave',app.settings.recognition_state.text())
@@ -177,7 +177,12 @@ class SettingsGUI(unittest.TestCase):
                         app.resize(560,860);pump(.2);app.grab().save(str(directory/(key+'-narrow.png')))
                 for page in ('ia','voice_settings'):
                     app.navigate(page);app.resize(560,860);pump(.2)
-                    self.assertEqual(app.page_widgets[page].horizontalScrollBar().maximum(),0)
+                    target=app.page_widgets[page]
+                    if hasattr(target,'rootObject'):
+                        from PySide6.QtCore import QObject
+                        viewport=target.rootObject().findChild(QObject,'quickAiScroll')
+                        self.assertLessEqual(viewport.property('contentWidth'),viewport.property('availableWidth'))
+                    else:self.assertEqual(target.horizontalScrollBar().maximum(),0)
             finally:
                 app.close()
                 until=time.monotonic()+8

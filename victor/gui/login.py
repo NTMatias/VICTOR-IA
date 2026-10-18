@@ -25,74 +25,22 @@ class LoginOverlay(QWidget):
 
     authenticated = Signal()
     checked=Signal(bool,str)
+    mail_result=Signal(str)
 
-    def __init__(self, auth: AuthManager, parent=None):
+    def __init__(self, auth: AuthManager, parent=None, *, restore_session=True):
         super().__init__(parent)
         self.auth = auth
-        self.busy=False;self.registering=False;self.checked.connect(self._checked)
+        self.busy=False;self.registering=False;self.checked.connect(self._checked);self.mail_result.connect(self._mail_result)
         self.setObjectName("loginOverlay")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(
-            """
-            QWidget#loginOverlay {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 rgba(17, 19, 24, 250),
-                    stop:0.5 rgba(22, 28, 40, 252),
-                    stop:1 rgba(29, 32, 42, 250));
-            }
-            QFrame#loginCard {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 rgba(29, 32, 39, 230),
-                    stop:1 rgba(22, 25, 33, 240));
-                border: 1px solid rgba(131, 175, 255, 45);
-                border-radius: 20px;
-            }
-            QLineEdit {
-                background: #16181E;
-                border: 1px solid #30333E;
-                border-radius: 10px;
-                padding: 10px 14px;
-                font-size: 14px;
-                color: #E9EAF1;
-            }
-            QLineEdit:focus {
-                border: 1px solid #83AFFF;
-                background: #1B1E26;
-            }
-            QPushButton#primaryAction {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #588AD8, stop:1 #7B68EE);
-                border: 1px solid #83AFFF;
-                border-radius: 10px;
-                padding: 12px 20px;
-                color: white;
-                font-weight: 600;
-                font-size: 14px;
-            }
-            QPushButton#primaryAction:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #6A9BF0, stop:1 #8F7DF5);
-                border-color: #A9C8FF;
-            }
-            QPushButton#ghostButton {
-                background: transparent;
-                border: 0;
-                color: #9196A5;
-                font-size: 12px;
-                text-decoration: underline;
-                padding: 4px;
-            }
-            QPushButton#ghostButton:hover {
-                color: #83AFFF;
-            }
-            QLabel#loginError {
-                color: #F28F95;
-                font-size: 13px;
-                font-weight: 500;
-            }
-            """
-        )
+
 
         self.setup_ui()
-        if getattr(self.auth,'cloud',False):QTimer.singleShot(0,self.restore_cloud_session)
+        if parent is None:
+            from victor.gui.theme import ThemeManager
+            self.theme_manager=ThemeManager(self);self.theme_manager.apply('Dark')
+        self.title_label.setObjectName('sectionTitle');self.subtitle_label.setObjectName('secondary')
+        if restore_session and getattr(self.auth,'cloud',False) and not self.auth.authenticated:QTimer.singleShot(0,self.restore_cloud_session)
 
     def setup_ui(self):
         root_layout = QVBoxLayout(self)
@@ -115,14 +63,14 @@ class LoginOverlay(QWidget):
         brand_row.addWidget(brand_icon_lbl)
         card_layout.addLayout(brand_row)
 
-        self.title_label = QLabel("<b>VICTOR.<span style='color:#83AFFF'>IA</span></b>")
+        self.title_label = QLabel('VICTOR.IA')
         self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title_label.setStyleSheet("font-size: 24px; color: #E9EAF1; margin-top: 4px;")
+
         card_layout.addWidget(self.title_label)
 
         self.subtitle_label = QLabel("Asistente personal de escritorio")
         self.subtitle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.subtitle_label.setStyleSheet("color: #9196A5; font-size: 13px; margin-bottom: 8px;")
+
         card_layout.addWidget(self.subtitle_label)
 
         # Mensaje de error
@@ -138,7 +86,7 @@ class LoginOverlay(QWidget):
 
         # Campo contraseña principal
         self.pass_label = QLabel("Contraseña o PIN")
-        self.pass_label.setStyleSheet("color: #C3CCDB; font-size: 12px; font-weight: 600;")
+
         card_layout.addWidget(self.pass_label)
 
         pass_row = QHBoxLayout()
@@ -159,7 +107,7 @@ class LoginOverlay(QWidget):
 
         # Campo confirmación (solo para configuración inicial)
         self.confirm_label = QLabel("Confirmar contraseña")
-        self.confirm_label.setStyleSheet("color: #C3CCDB; font-size: 12px; font-weight: 600;")
+
         self.confirm_input = QLineEdit()
         self.confirm_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.confirm_input.setPlaceholderText("Repite tu clave...")
@@ -169,7 +117,7 @@ class LoginOverlay(QWidget):
 
         # Campo pista (solo para configuración inicial)
         self.hint_label = QLabel("Pista para recordar la contraseña (opcional)")
-        self.hint_label.setStyleSheet("color: #9196A5; font-size: 12px;")
+
         self.hint_input = QLineEdit()
         self.hint_input.setPlaceholderText("Ej: Año de mi primera guitarra...")
         self.hint_input.returnPressed.connect(self.submit)
@@ -179,7 +127,7 @@ class LoginOverlay(QWidget):
         # Opción recordar sesión (solo en login normal)
         self.remember_cb = QCheckBox("Recordar sesión en este equipo (14 días)")
         self.remember_cb.setChecked(False)
-        self.remember_cb.setStyleSheet("color: #9196A5; font-size: 12px; margin-top: 4px;")
+
         card_layout.addWidget(self.remember_cb)
 
         # Botón de acción principal
@@ -191,7 +139,7 @@ class LoginOverlay(QWidget):
 
         # Pista visible al fallar o solicitar
         self.hint_display = QLabel("")
-        self.hint_display.setStyleSheet("color: #83AFFF; font-size: 12px; font-style: italic;")
+
         self.hint_display.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint_display.setWordWrap(True)
         self.hint_display.hide()
@@ -206,6 +154,8 @@ class LoginOverlay(QWidget):
         self.cloud_toggle=QPushButton('Crear una cuenta');self.cloud_toggle.clicked.connect(self.toggle_registration);card_layout.addWidget(self.cloud_toggle)
         self.cloud_notice=QLabel('El administrador podrá ver tu correo, fecha de registro, último acceso y versión. Tus conversaciones y claves de IA no se envían.');self.cloud_notice.setWordWrap(True);card_layout.addWidget(self.cloud_notice)
         self.cloud_consent=QCheckBox('Acepto registrar esos datos de mi cuenta.');card_layout.addWidget(self.cloud_consent)
+        self.recovery_button=QPushButton('Recuperar contraseña');self.recovery_button.clicked.connect(lambda:self.email_action('recover'));card_layout.addWidget(self.recovery_button)
+        self.resend_button=QPushButton('Reenviar confirmación de correo');self.resend_button.clicked.connect(lambda:self.email_action('confirm'));card_layout.addWidget(self.resend_button)
 
         root_layout.addWidget(self.card)
         self.refresh_mode()
@@ -214,6 +164,7 @@ class LoginOverlay(QWidget):
         """Alterna entre modo primer registro o modo inicio de sesión."""
         is_configured = self.auth.is_configured()
         cloud=getattr(self.auth,'cloud',False)
+        self.recovery_button.setVisible(cloud and not self.registering);self.resend_button.setVisible(cloud and not self.registering)
         self.cloud_toggle.setVisible(cloud);self.cloud_notice.setVisible(cloud);self.cloud_consent.setVisible(cloud and self.registering)
         self.user_input.setText(self.auth.username() if is_configured else '')
         self.user_input.setReadOnly(is_configured)
@@ -248,12 +199,31 @@ class LoginOverlay(QWidget):
             self.user_label.setText('Correo electrónico');self.user_input.setReadOnly(False);self.user_input.setPlaceholderText('tu@correo.com')
             self.subtitle_label.setText('Crea tu cuenta de VICTOR' if self.registering else 'Entra con tu cuenta de VICTOR')
             self.submit_btn.setText('Crear cuenta' if self.registering else 'Iniciar sesión')
+            self.pass_label.setText('Contraseña (mínimo 12 caracteres)' if self.registering else 'Contraseña')
             self.confirm_label.setVisible(self.registering);self.confirm_input.setVisible(self.registering)
             self.cloud_toggle.setText('Ya tengo una cuenta' if self.registering else 'Crear una cuenta')
 
     def toggle_registration(self):
         if self.busy:return
         email=self.user_input.text();self.registering=not self.registering;self.refresh_mode();self.user_input.setText(email)
+    def email_action(self,kind):
+        if self.busy or not getattr(self.auth,'cloud',False) or kind not in ('recover','confirm'):return
+        email=self.user_input.text().strip()
+        try:self.auth._email(email)
+        except ValueError as exc:self.show_error(str(exc));return
+        self.busy=True;self.submit_btn.setEnabled(False);self.recovery_button.setEnabled(False);self.resend_button.setEnabled(False)
+        self.error_label.hide();self.hint_display.hide()
+        def run():
+            try:
+                method=self.auth.request_password_reset if kind=='recover' else self.auth.resend_confirmation
+                message=method(email)
+            except Exception as exc:message=str(exc) if isinstance(exc,ValueError) else 'No se pudo solicitar el correo. Inténtalo de nuevo.'
+            try:self.mail_result.emit(message)
+            except RuntimeError:pass
+        threading.Thread(target=run,name='victor-account-email',daemon=True).start()
+    def _mail_result(self,message):
+        self.busy=False;self.submit_btn.setEnabled(True);self.recovery_button.setEnabled(True);self.resend_button.setEnabled(True)
+        self.pass_input.clear();self.confirm_input.clear();self.hint_display.setText(message);self.hint_display.show()
     def restore_cloud_session(self):
         if self.busy or not self.auth.session_file.exists():return
         self.busy=True;self.submit_btn.setEnabled(False)
@@ -326,24 +296,17 @@ class ChangePasswordDialog(QDialog):
         self.busy=False;self.checked.connect(self._saved)
         self.setWindowTitle("Cambiar contraseña · VICTOR.IA")
         self.setFixedSize(380, 390)
-        self.setStyleSheet("""
-            QDialog { background: #1D2027; color: #E9EAF1; }
-            QLabel { color: #C3CCDB; font-size: 12px; }
-            QLineEdit { background: #16181E; border: 1px solid #30333E; border-radius: 8px; padding: 8px 12px; color: #E9EAF1; }
-            QLineEdit:focus { border-color: #83AFFF; }
-            QPushButton#primaryAction { background: #588AD8; border: 1px solid #749DE1; border-radius: 8px; padding: 9px 16px; color: white; font-weight: 600; }
-            QPushButton#primaryAction:hover { background: #6A9BF0; }
-        """)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(10)
 
         title = QLabel("Cambiar clave de acceso")
-        title.setStyleSheet("font-size: 17px; font-weight: 650; color: #E9EAF1;")
+
         layout.addWidget(title)
 
         self.error = QLabel("")
-        self.error.setStyleSheet("color: #F28F95; font-size: 12px;")
+
         self.error.hide()
         layout.addWidget(self.error)
 

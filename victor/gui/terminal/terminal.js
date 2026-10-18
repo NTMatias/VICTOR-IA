@@ -1,14 +1,14 @@
 'use strict';
 const term=new Terminal({fontFamily:'"Cascadia Mono",Consolas,monospace',fontSize:14,lineHeight:1.25,
   cursorBlink:true,scrollback:8000,allowProposedApi:false,convertEol:false,
-  theme:{background:'#1D2027',foreground:'#E9EAF1',cursor:'#83AFFF',selectionBackground:'#455876'}});
+  theme:{background:'#0D1120',foreground:'#F5F5FB',cursor:'#BA91FF',selectionBackground:'#30204F'}});
 const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(document.getElementById('terminal'));
 let bridge;
 function resize(){try{fit.fit();if(bridge)bridge.resize(term.cols,term.rows);}catch(e){}}
 new QWebChannel(qt.webChannelTransport,channel=>{bridge=channel.objects.terminalBridge;term.onData(data=>bridge.input(data));resize();bridge.ready();});
 new ResizeObserver(resize).observe(document.getElementById('terminal'));
 window.victorTerminal={write:data=>term.write(data),reset:()=>term.reset(),focus:()=>term.focus(),selection:()=>term.getSelection(),
- theme:light=>{term.options.theme=light?{background:'#FFFFFF',foreground:'#20242F',cursor:'#3569B2',selectionBackground:'#D6E0EF'}:{background:'#1D2027',foreground:'#E9EAF1',cursor:'#83AFFF',selectionBackground:'#455876'};document.body.style.background=light?'#FFFFFF':'#1D2027';},
+ theme:light=>{term.options.theme=light?{background:'#FFFFFF',foreground:'#20242F',cursor:'#6533AC',selectionBackground:'#E8DCFC'}:{background:'#0D1120',foreground:'#F5F5FB',cursor:'#BA91FF',selectionBackground:'#30204F'};document.body.style.background=light?'#FFFFFF':'#0D1120';},
  text:()=>Array.from({length:term.buffer.active.length},(_,i)=>term.buffer.active.getLine(i)?.translateToString(true)||'').join('\n')};
 // Preserve the official CLI's native image-paste shortcut; text paste stays bracketed.
 document.addEventListener('paste',event=>{

@@ -7,6 +7,9 @@ Las licencias y condiciones de los componentes de terceros siguen perteneciendo 
 | Python | `python/LICENSE.txt` en la distribución portátil. |
 | PySide6 / Qt | Licencias y metadatos incluidos en los paquetes de la distribución portátil; [Qt Licensing](https://doc.qt.io/qtforpython-6/licenses.html). |
 | Node.js | `runtime/node/LICENSE` en el portátil. |
+| Tauri y sus dependencias Rust | Licencias MIT/Apache-2.0 y licencias de dependencias registradas en `desktop/src-tauri/Cargo.lock`; [Tauri](https://github.com/tauri-apps/tauri). |
+| React / React DOM / react-markdown | Licencias MIT conservadas en los paquetes npm y en el archivo de licencias de la interfaz. |
+| Lucide React | Licencia ISC de los iconos, conservada con las dependencias de la interfaz. |
 | Microsoft WebView2 | `victor/gui/webview2/LICENSE.txt`, `PROVENANCE.txt`, SDK oficial fijado y runtime Microsoft con sus avisos. |
 | xterm.js y addon-fit | `victor/gui/terminal/vendor/XTERM-LICENSE` y `FIT-LICENSE`. |
 | Inter y IBM Plex Mono | Archivos OFL junto a las fuentes en `victor/gui/assets`. |

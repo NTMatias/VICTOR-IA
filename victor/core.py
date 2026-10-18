@@ -35,6 +35,7 @@ class VictorCore:
         self.config, self.emit = config, emit
         self.cancel = threading.Event()
         self.busy = threading.Event()
+        self.submit_lock = threading.Lock()
         self.thread = None
         self.db = Database(config.data_dir / "victor.db")
         self.memory, self.history = MemoryManager(self.db), ConversationManager(self.db)
@@ -57,17 +58,18 @@ class VictorCore:
     def submit(self, text, conversation_id, direct_tool=None, origin=None):
         if not getattr(self,'access_check',lambda:True)():
             self.emit('notice','Inicia sesión para usar VICTOR.');return False
-        if self.busy.is_set():
-            return False
         if origin and not self.security.origin_authorized(origin):
             self.emit("notice", "Orden remota no autorizada.")
             return False
-        self.busy.set()
-        self.cancel.clear()
-        self.active_origin = origin
-        self.thread = threading.Thread(target=self._run, args=(text, conversation_id, direct_tool, origin), name="victor-turn", daemon=True)
-        self.thread.start()
-        return True
+        with self.submit_lock:
+            if self.busy.is_set():
+                return False
+            self.busy.set()
+            self.cancel.clear()
+            self.active_origin = origin
+            self.thread = threading.Thread(target=self._run, args=(text, conversation_id, direct_tool, origin), name="victor-turn", daemon=True)
+            self.thread.start()
+            return True
 
     def stop(self):
         self.cancel.set()
@@ -144,7 +146,9 @@ class VictorCore:
             return data["analisis"]
         return json.dumps(data, ensure_ascii=False, indent=2)
 
-    def _audit_tool(self, conversation_id, name, args, notify_validation=True):
+    def _audit_tool(self, conversation_id, name, args, notify_validation=True, depth=0):
+        if depth >= 2:
+            raise VictorError("Demasiadas redirecciones de herramientas seguidas.")
         result = self.registry.execute(name, args, notify_validation=notify_validation)
         public_result = {"ok": False, "error": result["error"]} if result.get("error_code") == "schema_validation" else result
         self.history.add(conversation_id, "assistant", "[Resultado de herramienta " + name + "]\n" + json.dumps(public_result, ensure_ascii=False)[:20000])
@@ -152,8 +156,9 @@ class VictorCore:
         if origin:
             self.log.info("remote user=%s tool=%s ok=%s", origin.get("user_id"), name, result["ok"])
         self.emit("tool_result", (name, result))
-        if result.get("fallback") == "spotify":
-            result["alternativa"] = self._audit_tool(conversation_id, "open_application", {"name": "spotify"})
+        if result.get("fallback") == "spotify" and depth == 0:
+            result["alternativa"] = self._audit_tool(conversation_id, "open_application", {"name": "spotify"},
+                                                     notify_validation=notify_validation, depth=depth + 1)
         return result
 
     def _run(self, text, conversation_id, direct_tool, origin=None):
@@ -232,7 +237,8 @@ class VictorCore:
             self.emit("answer", "No pude completar la solicitud. Revisa el área de errores.")
         finally:
             self.log.info("turn seconds=%.2f cancelled=%s", time.monotonic()-start, self.cancel.is_set())
-            self.busy.clear()
-            self.security.set_origin(None)
-            self.active_origin = None
+            with self.submit_lock:
+                self.busy.clear()
+                self.security.set_origin(None)
+                self.active_origin = None
             self.emit("done", None)

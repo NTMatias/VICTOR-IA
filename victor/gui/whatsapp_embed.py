@@ -127,5 +127,7 @@ class WhatsAppEmbed(QWidget):
     def apply_theme(self):
         from victor.gui.theme import is_light
         theme='light' if is_light(self.app.config.get('theme')) else 'dark'
-        self.surface.setStyleSheet('background:'+('#F6F7FA' if theme=='light' else '#15171C')+';')
+        # WebView2 owns its document; the host background is a scoped exception.
+        from victor.gui.theme import tokens
+        self.surface.setStyleSheet('background:'+tokens('Light' if theme=='light' else 'Dark')['inset']+';')
         if self.loaded and theme!=self.browser_theme and self.command({'command':'theme','theme':theme}):self.browser_theme=theme

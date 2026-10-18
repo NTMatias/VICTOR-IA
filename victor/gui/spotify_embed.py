@@ -104,7 +104,9 @@ class SpotifyEmbed(QWidget):
     def apply_theme(self):
         from victor.gui.theme import is_light
         light=is_light(self.app.config.get('theme'))
-        self.surface.setStyleSheet('background:'+('#F1ECF9' if light else '#211E32')+';border-radius:20px;')
+        # Embedded native HWND is a separate paint boundary; only its host uses QSS.
+        from victor.gui.theme import tokens
+        self.surface.setStyleSheet('background:'+tokens('Light' if light else 'Dark')['inset']+';border-radius:12px;')
         theme='light' if light else 'dark'
         if self.loaded and theme!=self.browser_theme:
             if self.command({'command':'probe','script':"document.documentElement.dataset.theme="+json.dumps(theme)}):self.browser_theme=theme

@@ -112,14 +112,14 @@ class EmbeddedGuiTests(unittest.TestCase):
                 app.spotify_command.assert_called_once_with('spotify_seek',{'position':61000})
                 sections.toggle_player();self.assertTrue(app.player.dismissed)
                 sections.toggle_player();self.assertFalse(app.player.dismissed)
-                for theme,expected in [('Light','#F1ECF9'),('Dark','#211E32')]:
+                for theme,expected in [('Light','#F4F3FA'),('Dark','#090B16')]:
                     app.config.save({'theme':theme});app.refresh_config();events.clear()
                     embed.command({'command':'probe','script':"JSON.stringify({page:getComputedStyle(document.documentElement).getPropertyValue('--page').trim(),gradient:getComputedStyle(document.documentElement).backgroundImage,surface:getComputedStyle(document.querySelector('.content')).backgroundColor,font:getComputedStyle(document.body).fontSize,transport:getComputedStyle(document.querySelector('.transport')).display})"})
                     self.assertTrue(until(lambda:any(e['kind']=='probe' and str(e.get('result','')).startswith('"{') for e in events)))
                     palette=json.loads(json.loads(next(e['result'] for e in events if e['kind']=='probe' and str(e.get('result','')).startswith('"{'))))
                     self.assertEqual(palette['page'],expected);self.assertEqual(palette['font'],'13px');self.assertEqual(palette['transport'],'none')
                     self.assertTrue(palette['gradient'].startswith('linear-gradient('))
-                    self.assertEqual(palette['surface'],'rgba(255, 255, 255, 0.73)' if theme=='Light' else 'rgba(45, 43, 65, 0.78)')
+                    self.assertEqual(palette['surface'],'rgb(255, 255, 255)' if theme=='Light' else 'rgb(19, 23, 41)')
                 app.current_bubble=app.append_message('assistant','…');app.voice_output.speak=Mock()
                 selected=catalog_item(track('GAMINA'),'track')
                 app.handle_event('tool_result',('spotify_play',{'ok':True,'result':{'seleccion':selected,'aceptada_por_api':True}}))
@@ -144,7 +144,19 @@ class EmbeddedGuiTests(unittest.TestCase):
                     self.assertTrue(until(lambda:embed.width()<=app.width() and page.horizontalScrollBar().maximum()==0,2),
                                     f'app={app.size()} embed={embed.size()} viewport={page.viewport().size()} body_min={page.body.minimumSizeHint()} scroll={page.horizontalScrollBar().maximum()}')
                     from PySide6.QtCore import QPoint
-                    self.assertLess(sections.spotify_cover.mapTo(page,QPoint(0,0)).x(),sections.spotify_title.mapTo(page,QPoint(0,0)).x())
+                    if hasattr(app,'quick_spotify'):
+                        from PySide6.QtCore import QPointF
+                        def visual(name):
+                            pending=[app.quick_spotify.rootObject()]
+                            while pending:
+                                item=pending.pop()
+                                if item.objectName()==name:return item
+                                pending.extend(item.childItems())
+                            self.fail('Missing QML playback element '+name)
+                        cover=visual('quickSpotifyCover');title=visual('quickSpotifyTitle')
+                        root=app.quick_spotify.rootObject()
+                        self.assertLess(cover.mapToItem(root,QPointF(0,0)).x(),title.mapToItem(root,QPointF(0,0)).x())
+                    else:self.assertLess(sections.spotify_cover.mapTo(page,QPoint(0,0)).x(),sections.spotify_title.mapTo(page,QPoint(0,0)).x())
                     self.assertEqual(page.horizontalScrollBar().maximum(),0)
                     if width==1600:self.assertLess(sections.spotify_now_card.mapTo(page,QPoint(0,0)).x(),embed.mapTo(page,QPoint(0,0)).x())
                     else:self.assertLess(sections.spotify_now_card.mapTo(page,QPoint(0,0)).y(),embed.mapTo(page,QPoint(0,0)).y())

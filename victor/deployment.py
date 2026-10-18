@@ -13,7 +13,8 @@ def deployment(root):
     cloud=value.get('cloud',{})
     if not isinstance(cloud,dict) or set(cloud)-{'enabled','url','publishable_key'}:raise ValueError('Campos de nube inválidos; no incluyas secretos.')
     updates=value.get('updates',{})
-    if not isinstance(updates,dict) or set(updates)-{'enabled','manifest_url','public_key_hex'}:raise ValueError('Campos de actualización inválidos; no incluyas claves privadas.')
+    if not isinstance(updates,dict) or set(updates)-{'enabled','manifest_url','public_key_hex','require_check'}:raise ValueError('Campos de actualización inválidos; no incluyas claves privadas.')
+    if 'require_check' in updates and type(updates['require_check']) is not bool:raise ValueError('require_check debe ser booleano.')
     if str(cloud.get('publishable_key','')).startswith('sb_secret_'):raise ValueError('No incluyas claves secretas en la distribución.')
     key=cloud.get('publishable_key','')
     if isinstance(key,str) and key.count('.')==2:

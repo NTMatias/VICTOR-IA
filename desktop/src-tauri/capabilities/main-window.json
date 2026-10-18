@@ -1,0 +1,6 @@
+{
+ "identifier":"main-window",
+ "description":"Local interface, event transport and standard window controls. No shell or filesystem permissions.",
+ "windows":["main"],
+ "permissions":["core:event:allow-listen","core:event:allow-unlisten","core:window:allow-minimize","core:window:allow-toggle-maximize","core:window:allow-close","core:window:allow-start-dragging"]
+}

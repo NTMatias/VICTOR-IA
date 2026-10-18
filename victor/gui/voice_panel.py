@@ -7,7 +7,7 @@ from victor.gui.theme import state_style
 
 class VoicePanel(Page):
     def __init__(self,app):
-        super().__init__('Asistente de voz','Habla con VICTOR sin interrumpir lo que estás haciendo.','Voz / sesión',
+        super().__init__('Voz','Habla con VICTOR sin interrumpir lo que estás haciendo.','Voz / sesión',
             (button('Volver al chat',lambda:app.show_voice(False),'file'),))
         self.app=app
         left,ll=card('Sesión de voz');ll.setSpacing(8);self.state=label('● Listo','badge');ll.addWidget(self.state,alignment=Qt.AlignmentFlag.AlignRight)
@@ -35,14 +35,14 @@ class VoicePanel(Page):
         mode,ml=card('Modo de escucha');self.modes={}
         from PySide6.QtWidgets import QButtonGroup
         self.mode_group=QButtonGroup(self);self.mode_group.setExclusive(True)
-        for value,title in [('manual','Manual'),('push-to-talk','Push-to-talk'),('continua','Continua')]:
+        for value,title in [('manual','Manual'),('push-to-talk','Pulsar para hablar'),('continua','Continua')]:
             b=button(title,lambda checked=False,v=value:self.set_mode(v));b.setCheckable(True);b.setChecked(app.config.get('voice_mode')==value);self.modes[value]=b;self.mode_group.addButton(b)
         ml.addWidget(ResponsiveButtons(self.modes.values(),columns=3,cell_width=115))
         self.recognizer=label('');ml.addWidget(self.recognizer)
         self.audio_processing=label('Ruido y eco · en espera');ml.addWidget(self.audio_processing)
         ml.addWidget(button('Probar micrófono sin ejecutar órdenes',app.test_microphone,'mic'))
         ml.addWidget(button('Configurar voz y modelo',lambda:app.navigate('voice_settings'),'settings'));rl.addWidget(mode)
-        columns=Columns(left,right,weights=[6,5]);columns.setMinimumHeight(550);self.content.addWidget(columns,1)
+        columns=Columns(left,right,weights=[6,5]);columns.setMinimumHeight(470);self.content.addWidget(columns,1)
         self.sync_settings()
     def show_music(self,state):
         self.response.hide();self.response_caption.hide();self.music.update_state(state);self.music.show()
@@ -63,6 +63,7 @@ class VoicePanel(Page):
         self.sync_settings()
     def set_input_level(self,level):
         self.input_wave.set_level(level);self.input_label.setText('Micrófono · '+str(round(level*100))+' % de nivel' if level else 'Micrófono · en espera')
+        if not self.app.voice_output.speaking.is_set():self.mic.set_level(level)
     def set_output_level(self,level):self.mic.set_level(level)
     def set_mode(self,mode):
         self.app.voice_input.stop();self.app.config.save({'voice_mode':mode})

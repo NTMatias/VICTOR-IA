@@ -53,7 +53,12 @@ class QtGUI(unittest.TestCase):
                 self.assertTrue(app.drawer.isVisible())
                 self.assertIs(app.pages.currentWidget(), app.page_widgets['ia'])
                 self.assertFalse(app.shell.geometry().intersects(app.sidebar.geometry()))
-                self.assertLessEqual(app.current_bubble.width(), app.current_bubble.parentWidget().width() * .71)
+                # Assistant prose now uses the central column, as in Premium 2.0.
+                if hasattr(app,'quick_home'):
+                    from PySide6.QtCore import QObject
+                    chat=app.quick_home.rootObject().findChild(QObject,'quickConversation')
+                    self.assertLessEqual(chat.property('width'),app.quick_home.width())
+                else:self.assertLessEqual(app.current_bubble.width(), app.current_bubble.parentWidget().width() * .99)
                 self.assertEqual(app.entry.height(), app.mic.height())
                 self.assertEqual(app.entry.height(), app.send_button.height())
                 app.resize(1120, 880)

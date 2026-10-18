@@ -99,12 +99,16 @@ class TelegramService:
             for request, origin in self.pending.values():
                 request.done.set()
             self.pending.clear()
-        if getattr(self.core, "active_origin", None):
+        with self.core.submit_lock:
+            active_origin = getattr(self.core, "active_origin", None)
+        if active_origin:
             self.core.stop()
 
     def pause(self, paused=True):
         self.config.save({"telegram_paused": paused})
-        if paused and getattr(self.core, "active_origin", None):
+        with self.core.submit_lock:
+            active_origin = getattr(self.core, "active_origin", None)
+        if paused and active_origin:
             self.core.stop()
         self.emit("notice", "Telegram pausado." if paused else "Telegram reanudado.")
 

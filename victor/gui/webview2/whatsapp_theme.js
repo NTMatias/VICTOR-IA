@@ -1,8 +1,9 @@
 // Palette only: retain WhatsApp's original controls, media and interaction.
 (() => {
   if(window!==window.top || location.origin!=='https://web.whatsapp.com')return;
-  const dark={bg:'#15171C',deep:'#111318',surface:'#1D2027',raised:'#22252E',input:'#16181E',border:'#30333E',text:'#E9EAF1',muted:'#9196A5',secondary:'#B8BCC8',outgoing:'#283243',selected:'#303745',accent:'#83AFFF',button:'#588AD8'};
-  const light={bg:'#F6F7FA',deep:'#EEF0F5',surface:'#FFFFFF',raised:'#F2F4F8',input:'#F6F7FA',border:'#D2D8E3',text:'#20242F',muted:'#616B7D',secondary:'#475266',outgoing:'#DCE6F4',selected:'#D6E0EF',accent:'#588AD8',button:'#588AD8'};
+  // Embedded-document aliases mirror Premium 2.0; no selectors/behavior change.
+  const dark={bg:'#090B16',deep:'#0D101D',surface:'#131729',raised:'#17182E',input:'#0D1120',border:'#2B2B45',text:'#F5F5FB',muted:'#A4A6BE',secondary:'#C6B9DC',outgoing:'#30204F',selected:'#30204F',accent:'#BA91FF',button:'#8238F5'};
+  const light={bg:'#F4F3FA',deep:'#ECEAF5',surface:'#FFFFFF',raised:'#F6F5FC',input:'#F6F5FC',border:'#D2CBE2',text:'#20242F',muted:'#626779',secondary:'#4F475F',outgoing:'#E8DCFC',selected:'#E8DCFC',accent:'#6533AC',button:'#7130D4'};
   let theme='dark';
   const loginColors=new WeakMap();
   function toneLogin(p) {

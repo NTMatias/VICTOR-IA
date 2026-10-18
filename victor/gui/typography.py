@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QApplication
 
 def family():
     available=set(QFontDatabase.families())
-    return next((name for name in ('Segoe UI','Noto Sans','Arial') if name in available),'Sans Serif')
+    return next((name for name in ('Segoe UI Variable','Segoe UI','Inter','Noto Sans','Arial') if name in available),'Sans Serif')
 
 
 def ui_font(size=14,bold=False):

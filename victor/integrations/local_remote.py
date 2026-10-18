@@ -36,6 +36,7 @@ class LocalRemote:
         self.frames={}
         self.keyboard_workers=set()
         self.pointer_workers=set()
+        self.frame_history={}
         self.certificate_expiry=None
         from victor.integrations.remote_touch import register_touch
         register_touch(self)
@@ -102,8 +103,9 @@ class LocalRemote:
             for worker in self.keyboard_workers:worker.stop()
             for worker in self.pointer_workers:worker.stop()
             self.sessions.clear(); self.pair_code=''; self.frames.clear()
-        if getattr(self.core,'active_origin',{}):
-            if self.core.active_origin.get('source')=='local_web': self.core.stop()
+        with self.core.submit_lock:
+            active_origin=getattr(self.core,'active_origin',None)
+        if active_origin and active_origin.get('source')=='local_web': self.core.stop()
         if self.server: self.server.should_exit=True
 
     def reply(self, origin, text, done=False):

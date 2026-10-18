@@ -72,5 +72,9 @@ def check_services(config, emit):
 
 
 if __name__ == '__main__':
-    check_services(ConfigManager(Path(sys.argv[1])),
+    import argparse
+    parser=argparse.ArgumentParser();parser.add_argument('root',type=Path)
+    parser.add_argument('--data-dir',type=Path)
+    args=parser.parse_args()
+    check_services(ConfigManager(args.root,data_dir=args.data_dir),
                    lambda name, text: print(json.dumps({'service':name, 'text':text}), flush=True))

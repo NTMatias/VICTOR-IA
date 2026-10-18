@@ -86,12 +86,64 @@ class GoogleManager:
     def events(self):
         data=self.request('GET','https://www.googleapis.com/calendar/v3/calendars/primary/events',params={
             'timeMin':datetime.now(timezone.utc).isoformat(), 'singleEvents':'true','orderBy':'startTime','maxResults':10})
-        return {'eventos':[{'titulo':e.get('summary','Sin título'),'inicio':e.get('start',{}).get('dateTime',e.get('start',{}).get('date')), 'todo_el_dia':'date' in e.get('start',{}), 'lugar':e.get('location',''), 'url':e.get('htmlLink')} for e in data.get('items',[])]}
+        return {'eventos':[{'titulo':e.get('summary','Sin título'),'inicio':e.get('start',{}).get('dateTime',e.get('start',{}).get('date')), 'todo_el_dia':'date' in e.get('start',{}), 'lugar':e.get('location',''), 'descripcion':e.get('description',''), 'fin':e.get('end',{}).get('dateTime',e.get('end',{}).get('date')), 'url':e.get('htmlLink')} for e in data.get('items',[])]}
 
     def files(self, query):
         escaped=query.replace('\\','\\\\').replace("'","\\'")
         data=self.request('GET','https://www.googleapis.com/drive/v3/files',params={
             'q':f"trashed = false and name contains '{escaped}'",'pageSize':20,'fields':'files(id,name,webViewLink,mimeType,modifiedTime,size)'})
+        return {'archivos':data.get('files',[])}
+
+    def inbox(self):
+        base = 'https://gmail.googleapis.com/gmail/v1/users/me/messages'
+        data = self.request('GET', base, params={'labelIds':'INBOX','maxResults':20})
+        rows = []
+        for item in data.get('messages', [])[:20]:
+            msg = self.request('GET', base+'/'+item['id'], params={'format':'metadata','metadataHeaders':['Subject','From','Date']})
+            headers = {h['name'].lower():h['value'] for h in msg.get('payload',{}).get('headers',[])}
+            rows.append({'id':item['id'],'title':headers.get('subject','Sin asunto'),
+                         'sender':headers.get('from',''),'date':headers.get('date',''),
+                         'snippet':msg.get('snippet',''),'unread':'UNREAD' in msg.get('labelIds',[])})
+        return {'messages':rows}
+
+    def read_message(self, message_id):
+        import re
+        from html.parser import HTMLParser
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,200}', message_id):
+            raise VictorError('Mensaje inválido.')
+        msg = self.request('GET','https://gmail.googleapis.com/gmail/v1/users/me/messages/'+message_id, params={'format':'full'})
+        payload = msg.get('payload', {})
+        headers = {h['name'].lower():h['value'] for h in payload.get('headers',[])}
+        plain, html = [], []
+        def collect(part, depth=0):
+            if depth>12 or part.get('filename'):return
+            encoded = part.get('body',{}).get('data','')
+            if encoded and len(encoded)<=2000000:
+                try:text = base64.urlsafe_b64decode(encoded+'='*((-len(encoded))%4)).decode('utf-8',errors='replace')
+                except (ValueError,TypeError):text = ''
+                if part.get('mimeType')=='text/plain':plain.append(text)
+                elif part.get('mimeType')=='text/html':html.append(text)
+            for child in part.get('parts',[])[:100]:collect(child,depth+1)
+        collect(payload)
+        class TextOnly(HTMLParser):
+            def __init__(self):super().__init__();self.text=[];self.hidden=0
+            def handle_starttag(self,tag,attrs):
+                if tag in ('script','style'):self.hidden+=1
+                if tag in ('p','br','div','tr','li'):self.text.append('\n')
+            def handle_endtag(self,tag):
+                if tag in ('script','style'):self.hidden=max(0,self.hidden-1)
+            def handle_data(self,data):
+                if not self.hidden:self.text.append(data)
+        if plain:body='\n'.join(plain)
+        else:
+            parser=TextOnly();parser.feed('\n'.join(html));body=''.join(parser.text)
+        return {'title':headers.get('subject','Sin asunto'),'sender':headers.get('from',''),
+                'date':headers.get('date',''),'body':(body or msg.get('snippet',''))[:100000]}
+
+    def recent_files(self):
+        data=self.request('GET','https://www.googleapis.com/drive/v3/files',params={
+            'q':'trashed = false','pageSize':20,'orderBy':'modifiedTime desc',
+            'fields':'files(id,name,mimeType,modifiedTime,size,description,owners(displayName))'})
         return {'archivos':data.get('files',[])}
 
     def send_email(self, to, subject, body):
@@ -109,6 +161,9 @@ def register_google(core):
     manager=GoogleManager(core.config)
     def add(name, desc, fn, risk=Risk.LOW, **props):
         core.registry.register(Tool(name,desc,{'type':'object','properties':props,'required':list(props),'additionalProperties':False},risk,fn))
+    add('google_inbox','Consulta los veinte mensajes más recientes de la bandeja de entrada.',manager.inbox)
+    add('google_read_message','Lee un mensaje de Gmail como texto, sin ejecutar HTML.',manager.read_message,message_id={'type':'string','pattern':'^[A-Za-z0-9_-]{1,200}$'})
+    add('google_drive_recent','Lista metadatos de los veinte archivos recientes de Drive.',manager.recent_files)
     add('google_unread','Lee hasta cinco correos no leídos de la cuenta conectada.',manager.unread)
     def events():
         result=manager.events()

@@ -30,7 +30,9 @@ class AgentTerminal:
         self.stopped=threading.Event();self.lock=threading.RLock();self.rows=28;self.cols=110
     def running(self):return bool(self.thread and self.thread.is_alive())
     def publish(self,kind,value):
+        deadline=time.monotonic()+30
         while not self.stopped.is_set():
+            if time.monotonic()>deadline:raise VictorError('La cola de eventos del agente está llena y nadie la consume.')
             try:self.events.put((kind,value),timeout=.1);return
             except queue.Full:continue
     def start(self,directory,command=None,model=''):

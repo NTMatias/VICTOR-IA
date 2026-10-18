@@ -4,7 +4,7 @@ import re
 from urllib.parse import urlsplit
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QTextDocument
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLabel,QTextBrowser
 
 
 def web_link(url):
@@ -46,10 +46,9 @@ def markdown_html(text, light=False):
     font=ui_font(15);doc.setDefaultFont(font)
     doc.setMarkdown(prepare_markdown(text),QTextDocument.MarkdownFeature.MarkdownDialectGitHub | QTextDocument.MarkdownFeature.MarkdownNoHTML)
     rendered=doc.toHtml()
-    color='#20242F' if light else '#E9EAF1'
-    border='#D2D8E3' if light else '#3A4050'
-    shade='#E8ECF3' if light else '#1D2027'
-    accent='#3569B2' if light else '#A9C8FF'
+    from victor.gui.theme import tokens
+    colors=tokens('Light' if light else 'Dark')
+    color,border,shade,accent=(colors[key] for key in ('text','border','inset','accent'))
     rendered=re.sub(r'<body[^>]*>',f'<body style="font-family:{family()}; font-size:15px; color:{color};">',rendered)
     def block_spacing(match):
         tag, before, styles, after = match.groups()
@@ -87,3 +86,13 @@ class MarkdownLabel(QLabel):
     def apply_theme(self,light):self.light=light;self.setText(self.raw)
     def open_link(self,url):
         if web_link(url):QDesktopServices.openUrl(QUrl(url))
+
+
+class MarkdownBrowser(QTextBrowser):
+    def __init__(self,parent=None):
+        super().__init__(parent);self.setDocument(ChatDocument(self))
+        self.setOpenExternalLinks(False);self.setOpenLinks(False)
+        self.anchorClicked.connect(lambda url:QDesktopServices.openUrl(url) if web_link(url.toString()) else None)
+    def set_markdown(self,text,theme='Dark'):
+        from .theme import is_light
+        self.setHtml(markdown_html(text,is_light(theme)))

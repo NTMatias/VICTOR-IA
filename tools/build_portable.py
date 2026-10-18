@@ -19,24 +19,37 @@ def copy(source,target):
 
 def build(destination,webview,dependencies=None,public=False):
     dependencies=(dependencies or SOURCE).resolve()
+    desktop=SOURCE/'desktop/src-tauri/target/release/victor-desktop.exe'
+    if not desktop.is_file():desktop=SOURCE/'VICTOR.IA.exe'
+    if not desktop.is_file():raise RuntimeError('Compila primero la nueva interfaz: npm run tauri build -- --no-bundle desde desktop.')
     root=destination.resolve()/'VICTOR.IA'
+    if public and not (SOURCE/'deployment.json').is_file():raise ValueError('Falta deployment.json para distribuir cuentas y actualizaciones.')
     if root.exists():raise RuntimeError('La carpeta de salida ya existe. Usa una carpeta nueva para conservar la anterior.')
     root.mkdir(parents=True)
     print('Copiando aplicación y dependencias...',flush=True)
     copy(SOURCE/'victor',root/'victor')
-    for name in ('main.py','portable_start.py','requirements.txt','README.md','PORTABLE_CUENTAS.md','.env.example'):
+    copy(desktop,root/'VICTOR.IA.exe')
+    copy(SOURCE/'desktop/THIRD_PARTY_LICENSES.txt',root/'desktop-licenses.txt')
+    for name in ('main.py','desktop_backend.py','portable_start.py','iniciar_moderno.bat','requirements.txt','README.md','PORTABLE_CUENTAS.md','.env.example'):
         copy(SOURCE/name,root/name)
+    root_tools=root/'tools';root_tools.mkdir()
+    copy(SOURCE/'tools'/'apply_update.ps1',root_tools/'apply_update.ps1')
     copy(SOURCE/'.env.example',root/'.env')
     if (SOURCE/'deployment.json').is_file():
         from victor.deployment import deployment
         deployment(SOURCE)  # Reject secret keys before copying any public deployment settings.
-        copy(SOURCE/'deployment.json',root/'deployment.json')
+        settings=deployment(SOURCE)
+        if public:
+            if not settings.get('cloud',{}).get('enabled'):raise ValueError('La distribución pública requiere cuentas en la nube configuradas.')
+            if len(settings.get('updates',{}).get('public_key_hex',''))!=64:raise ValueError('Falta la clave pública de actualizaciones.')
+            settings['updates'].update(enabled=True,require_check=True)
+        (root/'deployment.json').write_text(json.dumps(settings,indent=2),encoding='utf-8')
     if public:
         # Do not distribute private audit notes, screenshots, recordings or host benchmarks.
-        for name in ('NUBE_Y_ACTUALIZACIONES.md','ESCRITORIO_Y_ACCESO.md','RELEASE_8_PREPARACION.md'):
+        for name in ('NUBE_Y_ACTUALIZACIONES.md','ESCRITORIO_Y_ACCESO.md','RELEASE_8_PREPARACION.md','UPDATE_PUBLISHING.md'):
             if (SOURCE/'docs'/name).is_file():copy(SOURCE/'docs'/name,root/'docs'/name)
     elif (SOURCE/'docs').exists():copy(SOURCE/'docs',root/'docs')
-    for extra in ('RELEASE.md','CHANGELOG.md','THIRD_PARTY_NOTICES.md','VERIFICACION.md'):
+    for extra in ('RELEASE.md','CHANGELOG.md','THIRD_PARTY_NOTICES.md','VERIFICACION.md','UPDATE_PUBLISHING.md'):
         if (SOURCE/extra).exists():copy(SOURCE/extra,root/extra)
     runtime=root/'python';runtime.mkdir()
     base=Path(sys.base_prefix)

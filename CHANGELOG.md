@@ -1,5 +1,24 @@
 # Cambios por versión
 
+## v8.0.0 · Interfaz única y cuentas — 18 de octubre de 2026
+
+- Espacio Google integrado: bandeja de entrada, lector de correos en texto, agenda,
+  archivos recientes y detalles de Drive dentro de VICTOR, conservando permisos OAuth.
+- Spotify recupera su panel de carátula y controles junto a la biblioteca.
+- Logos locales de servicios y empresas en tarjetas, pestañas y barra superior.
+
+- Nueva ventana Tauri 2/React con el motor Python existente; la navegación deja de abrir el escritorio anterior.
+- Inicio, chat progresivo, voz, historial, memoria, herramientas, conexiones y configuración en React.
+- Logos de las aplicaciones y proveedores; distribución equilibrada de las tarjetas de Conexiones.
+- Codex y Claude Code mediante ConPTY y terminal xterm de carga diferida.
+- Acceso y registro dentro de la nueva ventana; cierre de sesión y perfiles locales separados por cuenta.
+- Ajustes de IA compactos, parámetros, razonamiento y claves personales protegidas.
+- Se conservan las verificaciones de sesión, los permisos y las autorizaciones del motor.
+- Compilación nativa Windows y frontend verificados; pruebas de proveedores y dispositivos externos pendientes de validación manual.
+- Los informes históricos de auditoría y preparación se conservan con sus fechas; esta etapa no implica que todos sus asuntos pendientes estén resueltos.
+
+La publicación del código v8 no sustituye automáticamente los instaladores estables v7 ni activa una actualización obligatoria.
+
 La serie v1–v6 procede de seis ZIP reales conservados durante el desarrollo. v7 recoge la aplicación actual, con las revisiones posteriores del 10–12 de octubre de 2026. No se han fabricado versiones intermedias ni fechas de commits: el historial Git importa esas etapas al publicar.
 
 ## [v1.0.0 — Base del asistente](https://github.com/NTMatias/VICTOR-IA/releases/tag/v1.0.0)

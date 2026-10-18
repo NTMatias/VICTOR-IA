@@ -1,0 +1,10 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import './style.css';
+import './sections.css';
+import './brands.css';
+import './light.css';
+import './workspaces.css';
+document.addEventListener('visibilitychange',()=>{document.body.dataset.hidden=String(document.hidden);});
+createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

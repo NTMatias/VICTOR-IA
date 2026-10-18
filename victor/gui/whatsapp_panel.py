@@ -1,5 +1,5 @@
 """Tarjeta de recientes de WhatsApp; sus mensajes no se incorporan al proveedor IA."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt,Signal
 from PySide6.QtWidgets import QWidget,QFrame,QLabel,QPushButton,QVBoxLayout,QHBoxLayout,QSizePolicy
 from victor.gui.theme import is_light
 from victor.gui.widgets import icon
@@ -31,6 +31,7 @@ def valid_rows(rows):
 
 class WhatsAppRecent(QFrame):
     """Resumen de conversaciones; filas planas, avatar y contador independiente."""
+    snapshotChanged=Signal()
     def __init__(self,app):
         super().__init__();self.app=app;self.setObjectName('card');self.rows=[];self.state='disconnected';self.signature=None
         layout=QVBoxLayout(self);layout.setContentsMargins(14,14,14,14);layout.setSpacing(7)
@@ -44,17 +45,15 @@ class WhatsAppRecent(QFrame):
         self.setMinimumWidth(0);self.apply_theme()
 
     def apply_theme(self):
-        light=is_light(self.app.config.get('theme'))
-        muted='#616B7D' if light else '#9196A5'
-        self.setStyleSheet(
-            'QPushButton#waRecentRow {background:transparent;border:0;padding:0;min-height:52px;text-align:left;border-radius:8px;}'
-            'QPushButton#waRecentRow:hover {background:'+('#E1E7F1' if light else '#252A34')+';}'
-            'QLabel#waInitials {background:'+('#DCE6F4' if light else '#283243')+';color:'+('#344F79' if light else '#A9C8FF')+';border-radius:16px;font-weight:600;}'
-            'QLabel#waMessageTime {color:'+muted+';font-size:10px;}'
-            'QLabel#waCount {background:#588AD8;color:white;border-radius:9px;font-size:10px;font-weight:600;}'
-            'QFrame#waSeparator {background:'+('#D2D8E3' if light else '#30333E')+';border:0;}')
+        # Compatibility hook: the window's generated theme owns every row state.
+        self.update()
+
 
     def update_snapshot(self,snapshot):
+        try:return self._update_snapshot(snapshot)
+        finally:self.snapshotChanged.emit()
+
+    def _update_snapshot(self,snapshot):
         self.state=snapshot.get('state','disconnected')
         if self.state=='connected' and not snapshot.get('contact_mode'):self.rows=valid_rows(snapshot.get('chats',[]))[:2]
         elif self.state in ('qr','disconnected'):self.rows=[]
@@ -77,7 +76,7 @@ class WhatsAppRecent(QFrame):
             initials=''.join(part[0] for part in row['name'].split()[:2]).upper()
             avatar=plain(initials,'waInitials');avatar.setFixedSize(32,32);avatar.setAlignment(Qt.AlignmentFlag.AlignCenter);box.addWidget(avatar)
             texts=QVBoxLayout();texts.setSpacing(4);heading=QHBoxLayout();heading.setSpacing(5)
-            name=ElidedLabel(row['name']);name.setTextFormat(Qt.TextFormat.PlainText);name.setStyleSheet('font-weight:600;');heading.addWidget(name,1)
+            name=ElidedLabel(row['name']);name.setTextFormat(Qt.TextFormat.PlainText);heading.addWidget(name,1)
             if row['time']:heading.addWidget(plain(row['time'],'waMessageTime'))
             texts.addLayout(heading)
             lower=QHBoxLayout();lower.setSpacing(6);preview=ElidedLabel(row['preview'] or 'Abrir conversación');preview.setTextFormat(Qt.TextFormat.PlainText);preview.setObjectName('secondary');lower.addWidget(preview,1)

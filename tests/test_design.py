@@ -148,7 +148,7 @@ p.fail('done');assert.equal(p.pending,null);assert.equal(p.queue.length,0);
 
 class DesignGUI(unittest.TestCase):
     def test_sections_font_buttons_and_pending_approval(self):
-        from PySide6.QtWidgets import QApplication, QPushButton
+        from PySide6.QtWidgets import QApplication, QPushButton, QLabel
         from PySide6.QtGui import QFontDatabase
         from tests.gui_support import authenticated_gui as GUIManager
         from victor.security import Approval
@@ -184,7 +184,7 @@ class DesignGUI(unittest.TestCase):
                 self.assertLessEqual(max(b.width() for b in app.quick_buttons)-min(b.width() for b in app.quick_buttons),2)
                 app.config.save({'theme':'Light'});app.refresh_config();pump()
                 bubble=app.append_message('assistant','Contraste claro')
-                self.assertIn('#20242F',bubble.styleSheet());self.assertTrue(app.dials['cpu'].property('light'))
+                self.assertIn('#20242F',QLabel.text(bubble.label));self.assertTrue(app.dials['cpu'].property('light'))
             finally:
                 app.close();pump(8)
             self.assertTrue(app.closed_cleanly)

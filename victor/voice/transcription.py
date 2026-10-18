@@ -38,6 +38,12 @@ class Transcriber:
             name = cached_model(self.config) or name
             if self.model is None or name != self.model_name:
                 try:
+                    import psutil
+                    if psutil.virtual_memory().available < 400_000_000:
+                        raise VictorError("Poca memoria RAM disponible para Whisper. Cierra otras aplicaciones o usa un modelo más ligero.")
+                except ImportError:
+                    pass
+                try:
                     self.model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=max(1, min(4, (os.cpu_count() or 2)-1)),
                                              num_workers=1, local_files_only=True)
                     self.model_name = name
