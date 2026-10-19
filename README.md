@@ -4,31 +4,46 @@ Asistente de escritorio para **Windows 10/11 de 64 bits**. Combina conversación
 
 ## VICTOR.IA 8 · Nueva interfaz única
 
-La versión de desarrollo actual utiliza **Tauri 2 + React** para toda la navegación,
+La nueva versión preliminar utiliza **Tauri 2 + React** para toda la navegación,
 el acceso a la cuenta, el chat y las pantallas de configuración. El motor Python
 conserva las funciones y sus controles de seguridad. Incluye logos locales de
 los servicios, terminales Codex/Claude, integración de Spotify/WhatsApp y datos
 separados por cuenta. El inicio normal ya no abre la ventana principal anterior.
 
-Abre `iniciar.bat` en una instalación con el ejecutable compilado. Para compilar
-desde el código consulta [la guía de la interfaz nueva](docs/TAURI_REACT.md).
-No se necesita un servidor Vite al ejecutar la compilación final.
+Instala la app y ábrela desde **VICTOR.IA** en el escritorio o en Inicio. El acceso
+directo ejecuta **VICTOR.IA.exe**, sin archivos BAT ni ventana de consola.
+Para compilar desde el código consulta [la guía de la interfaz nueva](https://github.com/NTMatias/VICTOR-IA/blob/premium-ui-2/docs/TAURI_REACT.md).
 
-**Los enlaces de descarga estable de abajo siguen correspondiendo a v7.**
-Esta actualización de código no publica ni impone automáticamente un nuevo
-paquete a los usuarios existentes.
+**VICTOR.IA 8 es una preview.** Las integraciones con cuentas reales siguen
+pendientes de validación manual. Esta edición no impone actualizaciones a las
+instalaciones existentes; v7 continúa disponible como versión estable histórica.
 
-[**Descargar la última versión**](https://github.com/NTMatias/VICTOR-IA/releases/latest) · [**Todas las versiones**](https://github.com/NTMatias/VICTOR-IA/releases) · [**Historia y avances**](docs/HISTORIA.md)
+[**Descargar instalador para Windows x64**](https://github.com/NTMatias/VICTOR-IA/releases/download/v8.0.0-react-preview/VICTOR.IA-Setup-8.0.0-React-Preview-x64.exe) · [**Novedades y descargas**](https://github.com/NTMatias/VICTOR-IA/releases/tag/v8.0.0-react-preview) · [**Todas las versiones**](https://github.com/NTMatias/VICTOR-IA/releases)
 
-![Vista previa de la nueva interfaz, sin cuentas ni datos personales](docs/desktop_preview/react-inicio.png)
+![Nueva interfaz, sin cuentas ni datos personales](https://raw.githubusercontent.com/NTMatias/VICTOR-IA/v8.0.0-react-preview/docs/desktop_preview/react-inicio.png)
 
-## Descargar y abrir
+## Instalar y abrir
 
-Para usarlo sin instalar Python ni VS Code, descarga `VICTOR_IA_v7.0.0_Windows_x64.zip` del release 7. Extrae **toda** la carpeta en el Escritorio o en otra carpeta local NTFS y abre **ABRIR VICTOR.bat**. **COMPROBAR VICTOR.bat** revisa el entorno incluido. Puedes transportar el ZIP en una USB y extraerlo en la PC de destino.
+1. Descarga **VICTOR.IA-Setup-8.0.0-React-Preview-x64.exe** desde el release 8.
+2. Ejecuta el instalador y elige la carpeta y los accesos directos.
+3. Abre **VICTOR.IA** desde el escritorio o el menú Inicio y entra con tu cuenta.
 
-El portátil incluye Python 3.12, bibliotecas, navegador integrado y Whisper base. Internet es necesario para servicios online. No contiene claves, cuentas, conversaciones ni contactos personales. Claude Code requiere Git Bash instalado en Windows. No ejecutes la aplicación dentro del ZIP.
+Incluye Python 3.12, bibliotecas, WebView2, Node.js, los agentes y Whisper base.
+No necesitas instalar Python, Node.js ni VS Code. Claude Code requiere Git Bash.
+Se instala para tu usuario, de forma predeterminada en `%LOCALAPPDATA%\Programs\VICTOR.IA`.
+Los servicios online requieren Internet y configuración propia. No se distribuyen
+claves, sesiones, conversaciones ni contactos del desarrollador.
 
-## Qué incluye la versión 7
+Para actualizar, cierra VICTOR y ejecuta el nuevo instalador sobre la misma carpeta.
+Se conservan `.env`, la configuración y los datos creados por los usuarios. Para
+desinstalar, usa **Configuración de Windows → Aplicaciones → VICTOR.IA**. Los datos
+personales se conservan; la desinstalación no los elimina automáticamente.
+
+El instalador todavía no tiene una firma comercial de editor: Windows puede
+mostrar un aviso de reputación. Comprueba el origen y el SHA256 publicado antes de
+ejecutarlo. También permanece disponible el ZIP portátil como alternativa.
+
+## Qué incluye VICTOR.IA 8
 
 | Área | Funciones |
 | --- | --- |
@@ -36,7 +51,7 @@ El portátil incluye Python 3.12, bibliotecas, navegador integrado y Whisper bas
 | Voz | Whisper local o transcripción OpenAI con clave; activación por «VICTOR», petición tras saludo, interrupción, reducción de ruido/eco y volumen progresivo de música. |
 | Spotify | Reproductor integrado, carátula, biblioteca, búsquedas, controles y coincidencia aproximada por título y artista. |
 | WhatsApp | Página oficial integrada con la paleta Grafito, vinculación QR y conversaciones recientes en Inicio. |
-| Google y Telegram | Gmail, Calendar y Drive con OAuth; Telegram con autorización de usuarios. |
+| Google y Telegram | Correos y eventos dentro de la app; listado y detalles de Drive con OAuth; Telegram con usuarios autorizados. |
 | Control remoto | Emparejamiento local HTTPS por QR, pantalla, ratón táctil y teclado incremental. |
 | Imágenes | Elección OpenAI/Gemini, generación cancelable, visualización en el chat, historial, ampliar y guardar. |
 | Programación | Secciones Codex y Claude Code con terminales de sus CLIs oficiales, selección de proyecto y herramientas propias de cada agente. |
@@ -53,14 +68,24 @@ Abre **Ajustes → Inteligencia artificial**. Guarda las claves de los proveedor
 
 Generar imágenes requiere una **clave API propia con permisos y cuota**, aunque uses cuenta ChatGPT para conversar. La prueba real de Gemini durante el desarrollo devolvió un error 429 de cuota; no se presenta como una generación exitosa. Los servicios pueden cobrar según sus condiciones. Spotify integrado necesita Premium y configuración OAuth. Gmail/Calendar/Drive necesitan un cliente OAuth de Google independiente de Gemini. WhatsApp se vincula desde su QR oficial.
 
-En el portátil, la voz empieza en modo manual y sin escucha automática. Para activación por nombre, prepara el micrófono y selecciona escucha continua. La reducción de ruido y eco depende del hardware y la posición de los altavoces; no garantiza reconocimiento perfecto.
+La voz empieza en modo manual y sin escucha automática. Para activación por nombre,
+prepara el micrófono y selecciona escucha continua. Drive solo tiene permisos de
+metadatos: leer o editar el contenido requiere permisos adicionales. Contactos,
+Keep y Tareas todavía no tienen lectura integrada. La autorización inicial de
+Google se realiza en el navegador oficial. La reducción de ruido y eco depende
+del hardware y de la posición de los altavoces.
 
 ## Ejecutar desde el código fuente
+
+La rama **main** contiene el código actual. Las etiquetas históricas conservan
+las versiones anteriores y la etiqueta `v8.0.0-react-preview` identifica la base
+de esta preview.
 
 1. Instala Python 3.12 x64 en Windows y descarga el ZIP de fuentes o clona el repositorio.
 2. Ejecuta `instalar.bat`. Instala dependencias y compila los hosts de Spotify y WhatsApp desde C# y un SDK WebView2 oficial con SHA256 verificado.
 3. Asegúrate de tener [WebView2 Runtime oficial](https://developer.microsoft.com/microsoft-edge/webview2/) instalado.
-4. Ejecuta `iniciar.bat` y configura tus servicios. Whisper se descarga desde el panel de preparación de voz.
+4. Compila la interfaz siguiendo la guía de Tauri/React y ejecuta `iniciar.bat`.
+   Los BAT son herramientas de desarrollo; el instalador utiliza un acceso EXE.
 
 Para los agentes, instala Node.js LTS y Git para Windows/Git Bash. Ejecuta en la raíz del proyecto:
 
@@ -76,7 +101,11 @@ Los ejecutables oficiales mantienen sus propios permisos y autenticación. Cada 
 
 ## Versiones e historia
 
-Hay **siete releases descargables**, desde v1.0.0 hasta v7.0.0. Las versiones 1–6 se importaron de sus ZIP reales conservados. Sus commits se crearon al publicar; no se simulan fechas originales. Cada etiqueta permite consultar el código exacto publicado para esa etapa y cada release destaca sus avances. Los ZIP históricos requieren el entorno descrito en su documentación y sus servicios externos pueden haber cambiado.
+La **versión 8 React Preview** está publicada junto con las siete etapas anteriores,
+desde v1.0.0 hasta v7.0.0. Las versiones 1–6 se importaron de sus ZIP reales
+conservados; sus commits registran la importación, no fechas originales simuladas.
+Cada release describe sus avances y limitaciones. Los paquetes históricos pueden
+necesitar el entorno descrito en su documentación.
 
 [Historia por etapas](docs/HISTORIA.md) · [Changelog](CHANGELOG.md) · [Procedencia y hashes de las copias originales](docs/SNAPSHOTS.json) · [Registro detallado de desarrollo](docs/REGISTRO_DESARROLLO.md).
 

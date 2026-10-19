@@ -1,5 +1,14 @@
 # Cambios por versión
 
+## Instalador Windows · 18 de octubre de 2026
+
+- Instalador EXE por usuario, accesos directos y desinstalación desde Windows.
+- Lanzador gráfico con WebView2 incluido, sin BAT ni consola.
+- Reinstalación y desinstalación conservan configuración, perfiles y documentos.
+- README actualizado con descarga principal del instalador y límites de la preview.
+- Tres pruebas del lanzador y ciclo real de instalación/reinstalación/desinstalación
+  con datos ficticios completados correctamente.
+
 ## v8.0.0 · Interfaz única y cuentas — 18 de octubre de 2026
 
 - Espacio Google integrado: bandeja de entrada, lector de correos en texto, agenda,
